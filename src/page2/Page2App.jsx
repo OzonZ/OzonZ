@@ -47,21 +47,25 @@ export default function Page2App() {
   const [litKeyIndex, setLitKeyIndex] = useState(-1);
 
   const autoCycleRef = useRef(autoCycleViz);
-  autoCycleRef.current = autoCycleViz;
   const interactModeRef = useRef(interactMode);
-  interactModeRef.current = interactMode;
+
+  useEffect(() => {
+    autoCycleRef.current = autoCycleViz;
+  }, [autoCycleViz]);
+
+  useEffect(() => {
+    interactModeRef.current = interactMode;
+  }, [interactMode]);
 
   // Subscribe to engine state changes
   useEffect(() => {
-    const engine = engineRef.current;
     return engine.onStateChange((snap) => setTransport(snap));
-  }, []);
+  }, [engine]);
 
   // Initialize visualizer canvas & 60fps loop
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const engine = engineRef.current;
 
     const stage = new InteractiveVisualizerStage(canvas, {
       onMarbleBounce: (midi, xNorm, yNorm) => {
@@ -137,14 +141,13 @@ export default function Page2App() {
       cancelAnimationFrame(rafId);
       ro.disconnect();
     };
-  }, []);
+  }, [engine]);
 
   // Trigger an interactive note at canvas coordinates
   const triggerCanvasInteraction = useCallback(
     (clientX, clientY, isDrag = false, shiftKey = false) => {
       const canvas = canvasRef.current;
       const stage = stageRef.current;
-      const engine = engineRef.current;
       if (!canvas || !stage) return;
 
       const rect = canvas.getBoundingClientRect();
@@ -208,14 +211,13 @@ export default function Page2App() {
         });
       }
     },
-    []
+    [engine]
   );
 
   // Play note via mini-pad or keyboard
   const triggerScalePad = useCallback((idx) => {
     const noteObj = INTERACTIVE_SCALE[idx];
     if (!noteObj) return;
-    const engine = engineRef.current;
     const stage = stageRef.current;
     const xNorm = (idx + 0.5) / INTERACTIVE_SCALE.length;
     engine.playInteractiveNote(noteObj.midi, {
@@ -234,34 +236,34 @@ export default function Page2App() {
     }
     setLitKeyIndex(idx);
     setTimeout(() => setLitKeyIndex((prev) => (prev === idx ? -1 : prev)), 180);
-  }, []);
+  }, [engine]);
 
   const handleLaunchPlay = useCallback(async () => {
     setHasStarted(true);
-    await engineRef.current.play();
-  }, []);
+    await engine.play();
+  }, [engine]);
 
   const handleTogglePlay = useCallback(async () => {
     setHasStarted(true);
-    await engineRef.current.togglePlay();
-  }, []);
+    await engine.togglePlay();
+  }, [engine]);
 
   const handleEvalCode = useCallback(() => {
     const { config } = parseStrudelConfig(codeText);
-    engineRef.current.applyPatternConfig(config);
+    engine.applyPatternConfig(config);
     setEvalNotice(`Evaluated @ ${config.bpm} BPM (${new Date().toLocaleTimeString()})`);
-    if (!engineRef.current.isPlaying) {
+    if (!engine.isPlaying) {
       setHasStarted(true);
-      engineRef.current.play();
+      engine.play();
     }
-  }, [codeText]);
+  }, [codeText, engine]);
 
   const handleResetCode = useCallback(() => {
     setCodeText(DEFAULT_STRUDEL_CODE);
     const { config } = parseStrudelConfig(DEFAULT_STRUDEL_CODE);
-    engineRef.current.applyPatternConfig(config);
+    engine.applyPatternConfig(config);
     setEvalNotice('Restored original non.strudel (PINK FIZZ)');
-  }, []);
+  }, [engine]);
 
   const handleSelectViz = useCallback((idOrStep, isStep = false) => {
     const stage = stageRef.current;
@@ -286,7 +288,7 @@ export default function Page2App() {
         if (stageMode) {
           setStageMode(false);
         } else {
-          engineRef.current.stop();
+          engine.stop();
         }
         return;
       }
@@ -312,7 +314,7 @@ export default function Page2App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleEvalCode, handleSelectViz, handleTogglePlay, stageMode, triggerScalePad]);
+  }, [engine, handleEvalCode, handleSelectViz, handleTogglePlay, stageMode, triggerScalePad]);
 
   const qLabel =
     transport.pendingSwapLabel ||
@@ -337,7 +339,7 @@ export default function Page2App() {
             <button
               type="button"
               className="c-btn"
-              onClick={() => engineRef.current.skipBars(-4)}
+              onClick={() => engine.skipBars(-4)}
               title="Back 4 bars"
             >
               ◀ 4
@@ -353,7 +355,7 @@ export default function Page2App() {
             <button
               type="button"
               className="c-btn c-btn--danger"
-              onClick={() => engineRef.current.stop()}
+              onClick={() => engine.stop()}
               title="Stop & rewind (Esc)"
             >
               ■ Stop
@@ -361,7 +363,7 @@ export default function Page2App() {
             <button
               type="button"
               className="c-btn"
-              onClick={() => engineRef.current.skipBars(4)}
+              onClick={() => engine.skipBars(4)}
               title="Forward 4 bars"
             >
               4 ▶
@@ -370,7 +372,7 @@ export default function Page2App() {
             <button
               type="button"
               className={`c-btn ${hudStats.pendingSwapLabel ? 'c-btn--pulse' : transport.launchQuantum > 0 ? 'c-btn--active' : ''}`}
-              onClick={() => engineRef.current.cycleLaunchQuantum()}
+              onClick={() => engine.cycleLaunchQuantum()}
               title="Launch Quantization: holds pattern/mixer/section moves until the next bar boundary"
             >
               {hudStats.pendingSwapLabel || qLabel}
@@ -383,7 +385,7 @@ export default function Page2App() {
                 min="40"
                 max="160"
                 value={transport.bpm}
-                onChange={(e) => engineRef.current.setBpm(Number(e.target.value))}
+                onChange={(e) => engine.setBpm(Number(e.target.value))}
               />
               <input
                 type="number"
@@ -391,7 +393,7 @@ export default function Page2App() {
                 min="40"
                 max="200"
                 value={transport.bpm}
-                onChange={(e) => engineRef.current.setBpm(Number(e.target.value))}
+                onChange={(e) => engine.setBpm(Number(e.target.value))}
               />
             </div>
 
@@ -402,7 +404,7 @@ export default function Page2App() {
                 min="0"
                 max="130"
                 value={Math.round(transport.volume * 100)}
-                onChange={(e) => engineRef.current.setVolume(Number(e.target.value) / 100)}
+                onChange={(e) => engine.setVolume(Number(e.target.value) / 100)}
               />
             </div>
           </div>
@@ -503,11 +505,11 @@ export default function Page2App() {
               }
             }}
             onPointerUp={() => {
-              engineRef.current.setFxWarp(false);
+              engine.setFxWarp(false);
               if (stageRef.current) stageRef.current.pointer.down = false;
             }}
             onPointerLeave={() => {
-              engineRef.current.setFxWarp(false);
+              engine.setFxWarp(false);
               if (stageRef.current) stageRef.current.setPointer(0, 0, false, false);
             }}
             onContextMenu={(e) => e.preventDefault()}
@@ -631,7 +633,7 @@ export default function Page2App() {
                     key={sec.id}
                     className={`c-sec-seg ${isActive ? 'active' : ''} ${isLooped ? 'looped' : ''}`}
                     style={{ flexGrow: sec.bars }}
-                    onClick={() => engineRef.current.seekToBar(sec.startBar, true)}
+                    onClick={() => engine.seekToBar(sec.startBar, true)}
                     title={`${sec.label} (${sec.bars} bars) — ${sec.desc}`}
                   >
                     <div className="c-sec-progress" style={{ width: `${fillPct}%` }} />
@@ -643,7 +645,7 @@ export default function Page2App() {
                         title={isLooped ? 'Unlock section loop' : `Loop ${sec.label}`}
                         onClick={(e) => {
                           e.stopPropagation();
-                          engineRef.current.setLoopSection(sec.id);
+                          engine.setLoopSection(sec.id);
                         }}
                       >
                         ↻
@@ -758,7 +760,7 @@ export default function Page2App() {
                 <button
                   type="button"
                   className="c-tab"
-                  onClick={() => engineRef.current.clearMixer()}
+                  onClick={() => engine.clearMixer()}
                 >
                   Clear
                 </button>
@@ -787,7 +789,7 @@ export default function Page2App() {
                       <button
                         type="button"
                         className={`c-ms-btn ${isMuted ? 'muted' : ''}`}
-                        onClick={() => engineRef.current.toggleMute(track.id)}
+                        onClick={() => engine.toggleMute(track.id)}
                         title={`Mute ${track.name}`}
                       >
                         M
@@ -795,7 +797,7 @@ export default function Page2App() {
                       <button
                         type="button"
                         className={`c-ms-btn ${isSoloed ? 'soloed' : ''}`}
-                        onClick={() => engineRef.current.toggleSolo(track.id)}
+                        onClick={() => engine.toggleSolo(track.id)}
                         title={`Solo ${track.name}`}
                       >
                         S
