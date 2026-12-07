@@ -254,7 +254,7 @@ export default function AdminApp() {
             className="adm-search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by name or answer..."
+            placeholder="Search answers..."
           />
         </div>
       </section>
@@ -279,7 +279,9 @@ export default function AdminApp() {
                 <div className="adm-card-head">
                   <div className="adm-card-meta">
                     <span className="adm-card-index">#{String(num).padStart(2, '0')}</span>
-                    <span className="adm-card-author">{item.name || 'Anonymous'}</span>
+                    <span className="adm-card-author">
+                      {item.name ? item.name : `Secret Response #${num}`}
+                    </span>
                     <span className={`adm-source-tag ${item.source === 'cloud' ? 'cloud' : 'local'}`}>
                       {item.source === 'cloud' ? 'Cloud' : 'Local'}
                     </span>
