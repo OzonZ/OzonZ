@@ -80,7 +80,7 @@ function tokenize(src) {
       continue;
     }
     let start = i;
-    while (i < n && !/[\s\[\]<>,*/@]/.test(src[i])) {
+    while (i < n && !/[\s[\]<>,*/@]/.test(src[i])) {
       i++;
     }
     tokens.push({ type: 'ATOM', value: src.slice(start, i) });

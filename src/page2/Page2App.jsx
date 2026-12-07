@@ -13,19 +13,15 @@ import { InteractiveVisualizerStage, VISUALIZER_MODES } from './visualizers';
 import './page2.css';
 
 export default function Page2App() {
-  const engineRef = useRef(null);
+  const [engine] = useState(() => new CycletronAudioEngine());
   const stageRef = useRef(null);
   const canvasRef = useRef(null);
   const frameRef = useRef(null);
   const lastDragNoteTimeRef = useRef(0);
 
-  if (!engineRef.current) {
-    engineRef.current = new CycletronAudioEngine();
-  }
-
   // UI state
   const [hasStarted, setHasStarted] = useState(false);
-  const [transport, setTransport] = useState(() => engineRef.current.getStateSnapshot());
+  const [transport, setTransport] = useState(() => engine.getStateSnapshot());
   const [hudStats, setHudStats] = useState({
     cycle: 0,
     bar: 0,

@@ -806,7 +806,7 @@ export class InteractiveVisualizerStage {
   // ─── Mode 6: BLOOM MATRIX (Music-Reactive Note Rain) ───────────────────────
 
   drawBloomMatrix(ctx, dt, frame) {
-    const { width: w, height: h } = this;
+    const { height: h } = this;
     ctx.font = '600 13px "JetBrains Mono", "Fira Code", monospace';
     ctx.textAlign = 'center';
 
