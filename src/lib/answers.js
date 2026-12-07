@@ -43,6 +43,14 @@ export const SECRET_QUESTIONS = [
     type: 'textarea',
     placeholder: "Shh... tell me your little secret...",
   },
+  {
+    id: 'q5',
+    number: '05',
+    text: 'Are you gonna be my girlfriend',
+    type: 'choice-or-text',
+    choices: ['Yes!! 💖', 'A thousand times yes ✨', "Thought you'd never ask 🥺", 'Tell you in person 🙈'],
+    placeholder: 'Or write your own answer...',
+  },
 ];
 
 const LOCAL_KEY = 'ozonz_secret_answers_v1';
@@ -71,7 +79,7 @@ function writeLocalAnswers(list) {
   }
 }
 
-export async function submitSecretAnswers({ name = '', q1 = '', q2 = '', q3 = '', q4 = '' }) {
+export async function submitSecretAnswers({ name = '', q1 = '', q2 = '', q3 = '', q4 = '', q5 = '' }) {
   const createdAtIso = new Date().toISOString();
   const payload = {
     name: String(name).trim().slice(0, 80),
@@ -79,6 +87,7 @@ export async function submitSecretAnswers({ name = '', q1 = '', q2 = '', q3 = ''
     q2: String(q2).trim().slice(0, 500),
     q3: String(q3).trim().slice(0, 2000),
     q4: String(q4).trim().slice(0, 2000),
+    q5: String(q5).trim().slice(0, 1000),
     createdAtIso,
     userAgent: (navigator.userAgent || '').slice(0, 240),
   };
@@ -183,6 +192,7 @@ export function subscribeSecretAnswers(onUpdate) {
               q2: data.q2 || '',
               q3: data.q3 || '',
               q4: data.q4 || '',
+              q5: data.q5 || '',
               createdAtIso: tsIso,
               userAgent: data.userAgent || '',
               source: 'cloud',

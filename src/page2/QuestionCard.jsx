@@ -8,7 +8,7 @@ import {
 
 export default function QuestionCard({ onInteractPulse, onCompleteChime }) {
   const [step, setStep] = useState(0);
-  const [answers, setAnswers] = useState({ q1: '', q2: '', q3: '', q4: '', name: '' });
+  const [answers, setAnswers] = useState({ q1: '', q2: '', q3: '', q4: '', q5: '', name: '' });
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -62,7 +62,7 @@ export default function QuestionCard({ onInteractPulse, onCompleteChime }) {
   };
 
   const handleReset = () => {
-    setAnswers({ q1: '', q2: '', q3: '', q4: '', name: '' });
+    setAnswers({ q1: '', q2: '', q3: '', q4: '', q5: '', name: '' });
     setStep(0);
     setSubmitted(false);
     setErrorMsg('');

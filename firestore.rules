@@ -29,17 +29,19 @@ service cloud.firestore {
     // ── Secret Q&A answers (page2.html -> admin.html) ───────────────────────
     match /secret_answers/{answerId} {
       allow create: if request.resource.data.keys().hasOnly([
-                        'name', 'q1', 'q2', 'q3', 'q4',
+                        'name', 'q1', 'q2', 'q3', 'q4', 'q5',
                         'createdAt', 'createdAtIso', 'userAgent'
                       ])
                     && request.resource.data.q1 is string
                     && request.resource.data.q2 is string
                     && request.resource.data.q3 is string
                     && request.resource.data.q4 is string
+                    && request.resource.data.q5 is string
                     && request.resource.data.q1.size() <= 2000
                     && request.resource.data.q2.size() <= 500
                     && request.resource.data.q3.size() <= 2000
-                    && request.resource.data.q4.size() <= 2000;
+                    && request.resource.data.q4.size() <= 2000
+                    && request.resource.data.q5.size() <= 1000;
       allow read, delete: if true;
       allow update: if false;
     }

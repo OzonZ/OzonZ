@@ -61,7 +61,7 @@ export default function AdminApp() {
     const q = search.trim().toLowerCase();
     if (!q) return state.items;
     return state.items.filter((item) => {
-      const hay = `${item.name} ${item.q1} ${item.q2} ${item.q3} ${item.q4}`.toLowerCase();
+      const hay = `${item.name} ${item.q1} ${item.q2} ${item.q3} ${item.q4} ${item.q5 || ''}`.toLowerCase();
       return hay.includes(q);
     });
   }, [search, state.items]);
@@ -320,7 +320,7 @@ export default function AdminApp() {
 
                 <div className="adm-qa-grid">
                   {SECRET_QUESTIONS.map((q) => (
-                    <div key={q.id} className="adm-qa-item">
+                    <div key={q.id} className={`adm-qa-item ${q.id === 'q5' ? 'adm-qa-item--finale' : ''}`}>
                       <div className="adm-qa-q">
                         <span className="adm-qa-num">{q.number}</span>
                         <span>{q.text}</span>

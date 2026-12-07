@@ -508,6 +508,12 @@ body,
   gap: 6px;
 }
 
+.adm-qa-item--finale {
+  grid-column: 1 / -1;
+  border-color: rgba(255, 43, 214, 0.45);
+  background: linear-gradient(135deg, rgba(255, 43, 214, 0.1), rgba(71, 246, 255, 0.06));
+}
+
 .adm-qa-q {
   display: flex;
   align-items: baseline;
