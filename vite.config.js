@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
@@ -15,6 +16,12 @@ export default defineConfig({
   ],
   build: {
     chunkSizeWarningLimit: 900,
+    rollupOptions: {
+      input: {
+        main: fileURLToPath(new URL('./index.html', import.meta.url)),
+        page2: fileURLToPath(new URL('./page2.html', import.meta.url)),
+      },
+    },
   },
 })
 
