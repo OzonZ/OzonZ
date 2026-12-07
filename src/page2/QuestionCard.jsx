@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowLeft, ArrowRight, CheckCircle2, Heart, Send, Sparkles } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Heart, Sparkles } from 'lucide-react';
 import {
   SECRET_DISCLAIMER,
   SECRET_QUESTIONS,
@@ -8,7 +8,7 @@ import {
 
 export default function QuestionCard({ onInteractPulse, onCompleteChime }) {
   const [step, setStep] = useState(0);
-  const [answers, setAnswers] = useState({ q1: '', q2: '', q3: '', q4: '', q5: '', name: '' });
+  const [answers, setAnswers] = useState({ q1: '', q2: '', q3: '', q4: '', q5: '' });
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -26,7 +26,7 @@ export default function QuestionCard({ onInteractPulse, onCompleteChime }) {
 
   const handleNext = () => {
     if (!currentValue.trim()) {
-      setErrorMsg('Please write or pick a quick answer first ✨');
+      setErrorMsg('Please write or choose a quick answer first ✨');
       return;
     }
     setErrorMsg('');
@@ -44,7 +44,7 @@ export default function QuestionCard({ onInteractPulse, onCompleteChime }) {
     const missingIdx = SECRET_QUESTIONS.findIndex((q) => !(answers[q.id] || '').trim());
     if (missingIdx !== -1) {
       setStep(missingIdx);
-      setErrorMsg('Please fill in this question before sending ✨');
+      setErrorMsg('Please answer this question before sending ✨');
       return;
     }
 
@@ -62,7 +62,7 @@ export default function QuestionCard({ onInteractPulse, onCompleteChime }) {
   };
 
   const handleReset = () => {
-    setAnswers({ q1: '', q2: '', q3: '', q4: '', q5: '', name: '' });
+    setAnswers({ q1: '', q2: '', q3: '', q4: '', q5: '' });
     setStep(0);
     setSubmitted(false);
     setErrorMsg('');
@@ -72,7 +72,7 @@ export default function QuestionCard({ onInteractPulse, onCompleteChime }) {
     return (
       <button
         type="button"
-        className="vn-reopen-btn"
+        className="pf-reopen-btn"
         onClick={(e) => {
           e.stopPropagation();
           setMinimized(false);
@@ -85,60 +85,56 @@ export default function QuestionCard({ onInteractPulse, onCompleteChime }) {
   }
 
   return (
-    <div
-      className="vn-qa-shell"
-      onPointerDown={(e) => e.stopPropagation()}
-    >
-      <div className="vn-qa-card">
-        {/* Playful AI disclaimer badge */}
-        <div className="vn-qa-badge">
-          <Sparkles size={12} />
-          <span>{SECRET_DISCLAIMER}</span>
+    <div className="pf-qa-shell" onPointerDown={(e) => e.stopPropagation()}>
+      <section className="pf-glass-card">
+        {/* Shimmering Rose Pill Badge */}
+        <div className="pf-badge-wrap">
+          <div className="pf-shimmer-badge">
+            <span className="pf-badge-dot" aria-hidden="true" />
+            <span>{SECRET_DISCLAIMER}</span>
+          </div>
         </div>
 
         {submitted ? (
-          <div className="vn-qa-done">
-            <div className="vn-qa-done-icon">
-              <CheckCircle2 size={34} />
+          <div className="pf-done">
+            <div className="pf-done-icon">
+              <CheckCircle2 size={36} />
             </div>
-            <h2 className="vn-qa-done-title">Secret Sealed</h2>
-            <p className="vn-qa-done-text">
-              Thank you for answering honestly. Don&apos;t worry — Master still doesn&apos;t know...
-              probably 🤫
+            <h2 className="pf-done-title">Secret Sealed</h2>
+            <p className="pf-done-text">
+              Thank you for answering from the heart. Don&apos;t worry — Master still doesn&apos;t
+              know... probably 🤫
             </p>
-            <div className="vn-qa-done-actions">
+            <div className="pf-done-actions">
               <button
                 type="button"
-                className="vn-qa-btn vn-qa-btn--primary"
+                className="pf-hot-btn"
                 onClick={() => setMinimized(true)}
               >
-                <Heart size={14} />
                 <span>Just Listen &amp; Vibe</span>
+                <Heart size={15} fill="currentColor" />
               </button>
-              <button
-                type="button"
-                className="vn-qa-btn"
-                onClick={handleReset}
-              >
+              <button type="button" className="pf-ghost-btn pf-ghost-btn--bordered" onClick={handleReset}>
                 Answer Again
               </button>
             </div>
           </div>
         ) : (
-          <form onSubmit={handleSubmit} className="vn-qa-form">
-            {/* Step progress indicator */}
-            <div className="vn-qa-progress-row">
-              <span className="vn-qa-step-label">
+          <form onSubmit={handleSubmit} className="pf-form">
+            {/* Step Progress & Sakura Dots */}
+            <div className="pf-progress">
+              <span className="pf-step-label">
                 QUESTION {current.number} / 0{SECRET_QUESTIONS.length}
               </span>
-              <div className="vn-qa-dots" role="tablist" aria-label="Question steps">
+              <div className="pf-petals" role="tablist" aria-label="Question steps">
                 {SECRET_QUESTIONS.map((q, idx) => {
                   const filled = Boolean((answers[q.id] || '').trim());
+                  const isActive = idx === step;
                   return (
                     <button
                       key={q.id}
                       type="button"
-                      className={`vn-qa-dot ${idx === step ? 'active' : ''} ${filled ? 'filled' : ''}`}
+                      className={`pf-petal ${isActive ? 'is-active' : ''} ${filled ? 'is-filled' : ''}`}
                       onClick={() => {
                         setErrorMsg('');
                         setStep(idx);
@@ -150,128 +146,96 @@ export default function QuestionCard({ onInteractPulse, onCompleteChime }) {
               </div>
             </div>
 
-            <div className="vn-qa-progress-bar">
-              <div
-                className="vn-qa-progress-fill"
-                style={{ width: `${((step + 1) / SECRET_QUESTIONS.length) * 100}%` }}
+            {/* Editorial Serif Heading */}
+            <label htmlFor={`secret-${current.id}`} className="pf-question">
+              {step + 1}. {current.text}
+            </label>
+
+            {/* Quick-Pick Rose Glass Chips (Q2 & Q5) */}
+            {current.type === 'choice-or-text' && (
+              <div className="pf-chips" role="radiogroup" aria-label="Quick pick answers">
+                {current.choices.map((choice) => {
+                  const selected = currentValue === choice;
+                  return (
+                    <button
+                      key={choice}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      className={`pf-chip ${selected ? 'is-selected' : ''}`}
+                      onClick={() => {
+                        updateAnswer(current.id, choice);
+                        onInteractPulse?.(step + 2);
+                      }}
+                    >
+                      {choice}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Velvet Rose-Glass Input / Textarea (No name field) */}
+            {current.type === 'choice-or-text' ? (
+              <input
+                id={`secret-${current.id}`}
+                name={`secret-${current.id}`}
+                type="text"
+                className="pf-input"
+                value={currentValue}
+                onChange={(e) => updateAnswer(current.id, e.target.value)}
+                placeholder={current.placeholder}
+                maxLength={1000}
               />
-            </div>
+            ) : (
+              <textarea
+                id={`secret-${current.id}`}
+                name={`secret-${current.id}`}
+                className="pf-textarea"
+                rows={4}
+                value={currentValue}
+                onChange={(e) => updateAnswer(current.id, e.target.value)}
+                placeholder={current.placeholder}
+                maxLength={2000}
+              />
+            )}
 
-            {/* Active Question */}
-            <div className="vn-qa-body">
-              <label htmlFor={`secret-${current.id}`} className="vn-qa-question">
-                <span className="vn-qa-qnum">{step + 1}.</span> {current.text}
-              </label>
-
-              {current.type === 'choice-or-text' && (
-                <div className="vn-qa-choices">
-                  {current.choices.map((choice) => {
-                    const selected = currentValue === choice;
-                    return (
-                      <button
-                        key={choice}
-                        type="button"
-                        className={`vn-qa-chip ${selected ? 'selected' : ''}`}
-                        onClick={() => {
-                          updateAnswer(current.id, choice);
-                          onInteractPulse?.(step + 2);
-                        }}
-                      >
-                        {choice}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-
-              {current.type === 'choice-or-text' ? (
-                <input
-                  id={`secret-${current.id}`}
-                  name={`secret-${current.id}`}
-                  type="text"
-                  className="vn-qa-input"
-                  value={currentValue}
-                  onChange={(e) => updateAnswer(current.id, e.target.value)}
-                  placeholder={current.placeholder}
-                  maxLength={500}
-                />
-              ) : (
-                <textarea
-                  id={`secret-${current.id}`}
-                  name={`secret-${current.id}`}
-                  className="vn-qa-textarea"
-                  rows={4}
-                  value={currentValue}
-                  onChange={(e) => updateAnswer(current.id, e.target.value)}
-                  placeholder={current.placeholder}
-                  maxLength={2000}
-                />
-              )}
-
-              {isLast && (
-                <div className="vn-qa-name-wrap">
-                  <label htmlFor="secret-name" className="vn-qa-name-label">
-                    Your name or nickname (optional)
-                  </label>
-                  <input
-                    id="secret-name"
-                    name="secret-name"
-                    type="text"
-                    className="vn-qa-input"
-                    value={answers.name}
-                    onChange={(e) => updateAnswer('name', e.target.value)}
-                    placeholder="Leave blank to stay anonymous"
-                    maxLength={80}
-                  />
-                </div>
-              )}
-
-              {errorMsg && (
-                <div className="vn-qa-error" role="alert">
-                  {errorMsg}
-                </div>
-              )}
-            </div>
+            {errorMsg && (
+              <div className="pf-error" role="alert">
+                {errorMsg}
+              </div>
+            )}
 
             {/* Footer Controls */}
-            <div className="vn-qa-footer">
+            <footer className="pf-footer">
               <button
                 type="button"
-                className="vn-qa-btn"
+                className="pf-ghost-btn"
                 onClick={handleBack}
                 disabled={step === 0}
               >
-                <ArrowLeft size={14} />
-                <span>Back</span>
+                Back
               </button>
 
-              <span className="vn-qa-count">
+              <span className="pf-counter">
                 {answeredCount}/{SECRET_QUESTIONS.length} answered
               </span>
 
               {isLast ? (
-                <button
-                  type="submit"
-                  className="vn-qa-btn vn-qa-btn--submit"
-                  disabled={submitting}
-                >
-                  <Send size={14} />
+                <button type="submit" className="pf-hot-btn" disabled={submitting}>
                   <span>{submitting ? 'Sending...' : 'Send Secret'}</span>
+                  <Heart size={15} fill="currentColor" />
                 </button>
               ) : (
-                <button
-                  type="button"
-                  className="vn-qa-btn vn-qa-btn--primary"
-                  onClick={handleNext}
-                >
+                <button type="button" className="pf-hot-btn" onClick={handleNext}>
                   <span>Next</span>
-                  <ArrowRight size={14} />
+                  <ArrowRight size={15} />
                 </button>
               )}
-            </div>
+            </footer>
           </form>
         )}
-      </div>
+      </section>
     </div>
   );
 }

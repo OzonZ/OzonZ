@@ -55,7 +55,7 @@ export default function Page2App() {
     tryAutoStart();
 
     const unlockOnGesture = (e) => {
-      if (e.target?.closest?.('.vn-settings-wrap')) return;
+      if (e.target?.closest?.('.pf-settings-wrap')) return;
       if (userPausedRef.current || engine.isPlaying) return;
       engine.play().then(() => {
         if (active && !userPausedRef.current && engine.ctx?.state === 'running') {
@@ -93,7 +93,7 @@ export default function Page2App() {
     };
   }, [settingsOpen]);
 
-  // Mount locked full-screen Vector Nexus 60fps background
+  // Mount locked full-screen Pink Vector Nexus 60fps background
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -146,19 +146,19 @@ export default function Page2App() {
     [engine]
   );
 
-  // Subtle visual pulse + F-major chime when answering questions
+  // Soft sakura pulse + F-major chime when answering questions
   const handleInteractPulse = useCallback(
     (idx = 0) => {
       const noteObj = INTERACTIVE_SCALE[(idx + 2) % INTERACTIVE_SCALE.length];
       if (!userPausedRef.current) {
         engine.playInteractiveNote(noteObj.midi, {
-          brightness: 0.6,
+          brightness: 0.58,
           pan: 0.5,
           gain: 0.14,
           style: 'chime',
         });
       }
-      bgRef.current?.triggerPulse(window.innerWidth * 0.5, window.innerHeight * 0.5, 312);
+      bgRef.current?.triggerPulse(window.innerWidth * 0.5, window.innerHeight * 0.5, 338);
     },
     [engine]
   );
@@ -176,10 +176,10 @@ export default function Page2App() {
         }, i * 110);
       });
     }
-    bgRef.current?.triggerPulse(window.innerWidth * 0.5, window.innerHeight * 0.5, 312);
+    bgRef.current?.triggerPulse(window.innerWidth * 0.5, window.innerHeight * 0.5, 338);
   }, [engine]);
 
-  // Subtle ambient chime & visual pulse when tapping the background
+  // Ambient chime & warm rose ripple when tapping the background
   const handleCanvasPointerDown = useCallback(
     (e) => {
       const bg = bgRef.current;
@@ -205,52 +205,52 @@ export default function Page2App() {
           style: yNorm > 0.62 ? 'bell' : 'chime',
         });
       }
-      bg?.triggerPulse(e.clientX, e.clientY, 185 + xNorm * 130);
+      bg?.triggerPulse(e.clientX, e.clientY, 326 + xNorm * 24);
     },
     [engine]
   );
 
   return (
-    <div className="vn-page">
-      {/* Locked full-screen Vector Nexus music-reactive canvas */}
+    <div className="pf-page">
+      {/* Locked full-screen Pink Vector Nexus music-reactive canvas */}
       <canvas
         ref={canvasRef}
-        className="vn-bg-canvas"
+        className="pf-bg-canvas"
         onPointerDown={handleCanvasPointerDown}
         onPointerMove={(e) => bgRef.current?.setPointer(e.clientX, e.clientY, true)}
         onPointerLeave={() => bgRef.current?.setPointer(0, 0, false)}
       />
 
-      {/* Semi-transparent black dimming layer over the background visual */}
-      <div className="vn-dark-overlay" aria-hidden="true" />
+      {/* Semi-transparent black velvet veil over the background visual */}
+      <div className="pf-dark-overlay" aria-hidden="true" />
 
-      {/* Centered 4-Question Interactive Card */}
+      {/* Centered Frosted Blush-Glass Question Card */}
       <QuestionCard
         onInteractPulse={handleInteractPulse}
         onCompleteChime={handleCompleteChime}
       />
 
-      {/* Minimal Settings Button + Audio-Only Settings Popover (Visual stays locked) */}
-      <div className="vn-settings-wrap" ref={settingsWrapRef}>
+      {/* Minimal Rose-Glass Settings Button & Audio Popover */}
+      <div className="pf-settings-wrap" ref={settingsWrapRef}>
         <button
           type="button"
-          className={`vn-settings-btn ${settingsOpen ? 'is-open' : ''}`}
+          className={`pf-settings-btn ${settingsOpen ? 'is-open' : ''}`}
           onClick={() => setSettingsOpen((v) => !v)}
           aria-label="Settings"
           aria-expanded={settingsOpen}
-          aria-controls="vnSettingsPanel"
+          aria-controls="pfSettingsPanel"
           title="Settings"
         >
           <Settings size={17} />
         </button>
 
         {settingsOpen && (
-          <div id="vnSettingsPanel" className="vn-settings-panel" role="dialog" aria-label="Settings">
-            <div className="vn-settings-header">
-              <span className="vn-settings-title">SETTINGS</span>
+          <div id="pfSettingsPanel" className="pf-settings-panel" role="dialog" aria-label="Settings">
+            <div className="pf-settings-header">
+              <span className="pf-settings-title">SETTINGS</span>
               <button
                 type="button"
-                className="vn-settings-close"
+                className="pf-settings-close"
                 onClick={() => setSettingsOpen(false)}
                 aria-label="Close settings"
               >
@@ -258,12 +258,12 @@ export default function Page2App() {
               </button>
             </div>
 
-            <div className="vn-settings-row">
-              <div className="vn-settings-label-group">
-                {isPlaying ? <Volume2 size={14} color="#47f6ff" /> : <VolumeX size={14} color="#627396" />}
+            <div className="pf-settings-row">
+              <div className="pf-settings-label-group">
+                {isPlaying ? <Volume2 size={15} color="#ffb1c4" /> : <VolumeX size={15} color="#a8898f" />}
                 <div>
-                  <div className="vn-settings-label">Sound</div>
-                  <div className="vn-settings-sub">PINK FIZZ · 82 BPM</div>
+                  <div className="pf-settings-label">Sound</div>
+                  <div className="pf-settings-sub">PINK FIZZ · 82 BPM</div>
                 </div>
               </div>
               <button
@@ -271,39 +271,39 @@ export default function Page2App() {
                 role="switch"
                 aria-checked={isPlaying}
                 aria-label="Toggle Sound"
-                className={`vn-switch ${isPlaying ? 'on' : ''}`}
+                className={`pf-switch ${isPlaying ? 'on' : ''}`}
                 onClick={handleToggleMusic}
               >
-                <span className="vn-switch-thumb" />
+                <span className="pf-switch-thumb" />
               </button>
             </div>
 
-            <div className="vn-settings-vol">
-              <div className="vn-settings-vol-top">
-                <label htmlFor="vnVolumeSlider" className="vn-settings-label">
+            <div className="pf-settings-vol">
+              <div className="pf-settings-vol-top">
+                <label htmlFor="pfVolumeSlider" className="pf-settings-label">
                   Volume
                 </label>
-                <span className="vn-settings-val">{volume}%</span>
+                <span className="pf-settings-val">{volume}%</span>
               </div>
               <input
-                id="vnVolumeSlider"
-                name="vnVolumeSlider"
+                id="pfVolumeSlider"
+                name="pfVolumeSlider"
                 type="range"
                 min="0"
                 max="100"
                 value={volume}
                 onChange={handleVolumeChange}
-                className="vn-range"
+                className="pf-range"
               />
             </div>
           </div>
         )}
       </div>
 
-      {/* Subtle tap-to-enable hint only while waiting for browser audio unlock */}
+      {/* Subtle bottom audio unlock hint */}
       {needsGesture && !isPlaying && (
-        <div className="vn-hint" aria-live="polite">
-          Click anywhere to start music
+        <div className="pf-hint" aria-live="polite">
+          Tap anywhere to start music
         </div>
       )}
     </div>
