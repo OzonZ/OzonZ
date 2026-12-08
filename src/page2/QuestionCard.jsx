@@ -24,7 +24,8 @@ export default function QuestionCard({ onInteractPulse, onCompleteChime }) {
     setAnswers((prev) => ({ ...prev, [field]: value }));
   };
 
-  const handleNext = () => {
+  const handleNext = (e) => {
+    e?.preventDefault();
     if (!currentValue.trim()) {
       setErrorMsg('Please write or choose a quick answer first ✨');
       return;
@@ -85,9 +86,9 @@ export default function QuestionCard({ onInteractPulse, onCompleteChime }) {
   }
 
   return (
-    <div className="pf-qa-shell" onPointerDown={(e) => e.stopPropagation()}>
+    <main className="pf-qa-shell" onPointerDown={(e) => e.stopPropagation()}>
       <section className="pf-glass-card">
-        {/* Shimmering Rose Pill Badge */}
+        {/* Whisper-light disclaimer */}
         <div className="pf-badge-wrap">
           <div className="pf-shimmer-badge">
             <span className="pf-badge-dot" aria-hidden="true" />
@@ -100,7 +101,7 @@ export default function QuestionCard({ onInteractPulse, onCompleteChime }) {
             <div className="pf-done-icon">
               <CheckCircle2 size={36} />
             </div>
-            <h2 className="pf-done-title">Secret Sealed</h2>
+            <h1 className="pf-done-title">Secret Sealed</h1>
             <p className="pf-done-text">
               Thank you for answering from the heart. Don&apos;t worry — Master still doesn&apos;t
               know... probably 🤫
@@ -126,7 +127,7 @@ export default function QuestionCard({ onInteractPulse, onCompleteChime }) {
               <span className="pf-step-label">
                 QUESTION {current.number} / 0{SECRET_QUESTIONS.length}
               </span>
-              <div className="pf-petals" role="tablist" aria-label="Question steps">
+              <nav className="pf-petals" aria-label="Question steps">
                 {SECRET_QUESTIONS.map((q, idx) => {
                   const filled = Boolean((answers[q.id] || '').trim());
                   const isActive = idx === step;
@@ -139,17 +140,20 @@ export default function QuestionCard({ onInteractPulse, onCompleteChime }) {
                         setErrorMsg('');
                         setStep(idx);
                       }}
+                      aria-current={isActive ? 'step' : undefined}
                       aria-label={`Go to question ${idx + 1}`}
                     />
                   );
                 })}
-              </div>
+              </nav>
             </div>
 
             {/* Editorial Serif Heading */}
-            <label htmlFor={`secret-${current.id}`} className="pf-question">
-              {step + 1}. {current.text}
-            </label>
+            <h1 className="pf-question-heading">
+              <label htmlFor={`secret-${current.id}`} className="pf-question">
+                {step + 1}. {current.text}
+              </label>
+            </h1>
 
             {/* Quick-Pick Rose Glass Chips (Q2 & Q5) */}
             {current.type === 'choice-or-text' && (
@@ -222,12 +226,12 @@ export default function QuestionCard({ onInteractPulse, onCompleteChime }) {
               </span>
 
               {isLast ? (
-                <button type="submit" className="pf-hot-btn" disabled={submitting}>
+                <button key="submit-btn" type="submit" className="pf-hot-btn" disabled={submitting}>
                   <span>{submitting ? 'Sending...' : 'Send Secret'}</span>
                   <Heart size={15} fill="currentColor" />
                 </button>
               ) : (
-                <button type="button" className="pf-hot-btn" onClick={handleNext}>
+                <button key="next-btn" type="button" className="pf-hot-btn" onClick={handleNext}>
                   <span>Next</span>
                   <ArrowRight size={15} />
                 </button>
@@ -236,6 +240,6 @@ export default function QuestionCard({ onInteractPulse, onCompleteChime }) {
           </form>
         )}
       </section>
-    </div>
+    </main>
   );
 }

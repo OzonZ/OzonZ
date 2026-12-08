@@ -129,6 +129,7 @@ export default function AdminApp() {
             id="adminPasscode"
             name="adminPasscode"
             type="password"
+            autoComplete="current-password"
             className="adm-input"
             value={passInput}
             onChange={(e) => {

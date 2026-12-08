@@ -1,20 +1,24 @@
-/* Pink Fizz Design System (Generated with StitchMCP)
- * Palette: Deep velvet plum-black (#0c050d), glowing rose (#ff4d8d),
- *          soft sakura (#ffb3c6), warm pearl-blush (#ffe5ec).
- * Fonts:   Playfair Display (editorial headlines) + Plus Jakarta Sans (UI).
+/* Pink Fizz — Minimal Boxless Editorial UI with Strict 60 / 30 / 10 Color Ratio
+ * 60% Main Dominant : #0c050d (Deep Velvet Plum-Black negative space & backdrop)
+ * 30% Secondary     : #e8c6d2 / #c595a8 (Soft Pearl-Blush & Dusty Rose typography, hairlines, rings)
+ * 10% Highlight     : #ff4d8d (Luminous Rose Pink — active dot, focus line, selected state, CTA)
  */
 
 :root {
-  --pf-bg: #0c050d;
-  --pf-surface: #19101a;
-  --pf-surface-card: #261c26;
-  --pf-primary: #ff4d8d;
-  --pf-primary-soft: #ff75a0;
-  --pf-sakura: #ffb3c6;
-  --pf-pearl: #ffe5ec;
-  --pf-text: #efddec;
-  --pf-text-muted: #e1bec5;
-  --pf-outline: #a8898f;
+  /* 60% Main Dominant */
+  --pf-main-60: #0c050d;
+  --pf-main-surface: rgba(16, 8, 18, 0.88);
+
+  /* 30% Secondary */
+  --pf-sec-30: #e8c6d2;
+  --pf-sec-muted: #b78a9c;
+  --pf-sec-line: rgba(232, 198, 210, 0.22);
+  --pf-sec-soft: rgba(232, 198, 210, 0.07);
+
+  /* 10% Highlight */
+  --pf-hi-10: #ff4d8d;
+  --pf-hi-glow: rgba(255, 77, 141, 0.38);
+
   --pf-serif: 'Playfair Display', Georgia, serif;
   --pf-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
 }
@@ -31,15 +35,15 @@ body,
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: var(--pf-bg);
-  color: var(--pf-text);
+  background: var(--pf-main-60);
+  color: var(--pf-sec-30);
   font-family: var(--pf-sans);
   -webkit-font-smoothing: antialiased;
 }
 
 ::selection {
   background: rgba(255, 77, 141, 0.35);
-  color: var(--pf-pearl);
+  color: #fff4f8;
 }
 
 .pf-page {
@@ -48,7 +52,7 @@ body,
   width: 100vw;
   height: 100vh;
   overflow: hidden;
-  background: var(--pf-bg);
+  background: var(--pf-main-60);
 }
 
 .pf-bg-canvas {
@@ -61,17 +65,21 @@ body,
   touch-action: none;
 }
 
-/* Semi-transparent dark velvet veil over the background visual */
+/* Semi-transparent dark velvet veil (60% dominant calm depth) */
 .pf-dark-overlay {
   position: fixed;
   inset: 0;
   z-index: 5;
-  background: #070308;
-  opacity: 0.45;
+  background: radial-gradient(
+    circle at 50% 50%,
+    rgba(12, 5, 13, 0.68) 0%,
+    rgba(12, 5, 13, 0.48) 55%,
+    rgba(8, 3, 9, 0.62) 100%
+  );
   pointer-events: none;
 }
 
-/* ─── Centered Frosted Blush-Glass Question Card ────────────────────────── */
+/* ─── Boxless Open Editorial Stage (No Heavy Outer Box!) ──────────────── */
 
 .pf-qa-shell {
   position: fixed;
@@ -80,32 +88,22 @@ body,
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 68px 18px 64px;
+  padding: 68px 24px 64px;
   pointer-events: none;
   overflow-y: auto;
 }
 
 .pf-glass-card {
   pointer-events: auto;
-  width: min(560px, 100%);
-  padding: 32px 32px 26px;
-  border-radius: 24px;
-  border: 1px solid rgba(255, 179, 198, 0.2);
-  background: linear-gradient(
-    145deg,
-    rgba(255, 77, 141, 0.1) 0%,
-    rgba(32, 20, 33, 0.78) 48%,
-    rgba(255, 177, 196, 0.06) 100%
-  );
-  backdrop-filter: blur(22px) saturate(140%);
-  -webkit-backdrop-filter: blur(22px) saturate(140%);
-  box-shadow:
-    0 18px 54px rgba(0, 0, 0, 0.58),
-    0 8px 36px rgba(255, 77, 141, 0.18),
-    inset 0 1px 0 rgba(255, 229, 236, 0.16);
+  width: min(520px, 100%);
+  padding: 12px 8px;
+  /* Zero box border or rectangle fill — pure floating typography over velvet backdrop */
+  background: transparent;
+  border: none;
+  box-shadow: none;
   display: flex;
   flex-direction: column;
-  gap: 22px;
+  gap: 24px;
 }
 
 .pf-badge-wrap {
@@ -113,65 +111,41 @@ body,
   justify-content: center;
 }
 
+/* Whisper-light open text disclaimer (no boxed pill) */
 .pf-shimmer-badge {
-  position: relative;
-  overflow: hidden;
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 7px 16px;
-  border-radius: 9999px;
-  background: rgba(255, 179, 198, 0.12);
-  border: 1px solid rgba(255, 179, 198, 0.24);
-  color: var(--pf-sakura);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
+  padding: 2px 0;
+  color: var(--pf-sec-muted);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.05em;
   text-align: center;
-}
-
-.pf-shimmer-badge::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  transform: translateX(-100%);
-  background: linear-gradient(
-    90deg,
-    transparent,
-    rgba(255, 229, 236, 0.22),
-    transparent
-  );
-  animation: pfShimmer 4.5s infinite;
-}
-
-@keyframes pfShimmer {
-  100% {
-    transform: translateX(100%);
-  }
 }
 
 .pf-badge-dot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--pf-primary);
-  box-shadow: 0 0 8px var(--pf-primary);
+  background: var(--pf-hi-10);
+  box-shadow: 0 0 10px var(--pf-hi-10);
   flex-shrink: 0;
-  animation: pfDotPulse 2s ease-in-out infinite;
+  animation: pfDotPulse 2.2s ease-in-out infinite;
 }
 
 @keyframes pfDotPulse {
-  0%, 100% { opacity: 0.7; transform: scale(0.95); }
+  0%, 100% { opacity: 0.65; transform: scale(0.9); }
   50% { opacity: 1; transform: scale(1.25); }
 }
 
 .pf-form {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 24px;
 }
 
-/* Progress & Sakura Petals */
+/* Minimal Progress & Sakura Dots */
 .pf-progress {
   display: flex;
   flex-direction: column;
@@ -182,207 +156,213 @@ body,
 .pf-step-label {
   font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.16em;
-  color: rgba(225, 190, 197, 0.85);
+  letter-spacing: 0.2em;
+  color: var(--pf-sec-muted);
 }
 
 .pf-petals {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
 }
 
 .pf-petal {
-  width: 10px;
-  height: 10px;
+  width: 7px;
+  height: 7px;
   padding: 0;
   border-radius: 50%;
-  border: 1px solid rgba(255, 179, 198, 0.32);
-  background: rgba(255, 179, 198, 0.16);
+  border: none;
+  background: rgba(232, 198, 210, 0.24);
   cursor: pointer;
   transition: all 0.22s ease;
 }
 
 .pf-petal:hover {
-  border-color: var(--pf-sakura);
-  transform: scale(1.15);
+  background: var(--pf-sec-30);
+  transform: scale(1.25);
 }
 
 .pf-petal.is-filled {
-  background: var(--pf-sakura);
-  border-color: var(--pf-sakura);
-  box-shadow: 0 0 10px rgba(255, 177, 196, 0.65);
+  background: var(--pf-sec-30);
 }
 
+/* 10% Highlight ONLY on active dot */
 .pf-petal.is-active {
-  width: 12px;
-  height: 12px;
-  background: var(--pf-primary);
-  border-color: var(--pf-pearl);
-  box-shadow: 0 0 0 3px rgba(255, 77, 141, 0.28), 0 0 14px rgba(255, 77, 141, 0.8);
+  width: 24px;
+  height: 7px;
+  border-radius: 9999px;
+  background: var(--pf-hi-10);
+  box-shadow: 0 0 14px var(--pf-hi-glow);
 }
 
-/* Editorial Serif Question Heading */
+/* Open Editorial Serif Question Heading (30% Pearl-Blush Tone) */
+.pf-question-heading {
+  margin: 0;
+  font-weight: inherit;
+}
+
 .pf-question {
   display: block;
   text-align: center;
   font-family: var(--pf-serif);
-  font-size: 32px;
+  font-size: 36px;
   font-weight: 500;
-  line-height: 1.28;
+  line-height: 1.24;
   letter-spacing: -0.015em;
-  color: var(--pf-pearl);
-  padding: 0 6px;
+  color: #f7e4eb;
+  text-shadow: 0 4px 28px rgba(12, 5, 13, 0.85);
+  padding: 0 4px;
 }
 
-/* Quick-Pick Rose Glass Chips (Symmetrical 2x2) */
+/* Minimal Hairline Quick-Pick Options (No Heavy Boxes) */
 .pf-chips {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px 14px;
 }
 
 .pf-chip {
-  padding: 12px 16px;
+  padding: 9px 18px;
   border-radius: 9999px;
-  border: 1px solid rgba(255, 179, 198, 0.22);
-  background: rgba(255, 179, 198, 0.08);
-  color: var(--pf-text);
+  border: 1px solid var(--pf-sec-line);
+  background: transparent;
+  color: var(--pf-sec-30);
   font-family: var(--pf-sans);
   font-size: 14px;
   font-weight: 500;
   text-align: center;
   cursor: pointer;
-  transition: all 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: all 0.2s ease;
 }
 
 .pf-chip:hover {
-  background: rgba(255, 77, 141, 0.16);
-  border-color: rgba(255, 177, 196, 0.5);
-  box-shadow: 0 4px 20px rgba(255, 77, 141, 0.2);
-  transform: translateY(-1px);
-  color: #ffffff;
+  border-color: rgba(232, 198, 210, 0.55);
+  background: var(--pf-sec-soft);
+  color: #fff5f9;
 }
 
+/* 10% Highlight strictly on selected choice */
 .pf-chip.is-selected {
-  background: linear-gradient(135deg, rgba(255, 59, 127, 0.36), rgba(255, 126, 179, 0.26));
-  border-color: rgba(255, 177, 196, 0.78);
-  box-shadow: 0 0 24px rgba(255, 77, 141, 0.32);
+  border-color: var(--pf-hi-10);
+  background: rgba(255, 77, 141, 0.16);
   color: #ffffff;
+  box-shadow: 0 0 22px rgba(255, 77, 141, 0.28);
 }
 
-/* Velvet Rose-Glass Inputs */
+/* Borderless Underline Inputs (Minimalist — Zero Box Clutter) */
 .pf-input,
 .pf-textarea {
   width: 100%;
-  border: 1px solid rgba(255, 179, 198, 0.22);
-  background: rgba(12, 5, 13, 0.62);
-  color: var(--pf-pearl);
+  border: none;
+  border-bottom: 1px solid var(--pf-sec-line);
+  border-radius: 0;
+  background: transparent;
+  color: #fff3f7;
   font-family: var(--pf-sans);
-  font-size: 14px;
-  line-height: 1.6;
+  font-size: 16px;
+  line-height: 1.65;
+  text-align: center;
   outline: none;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+  transition: border-color 0.22s ease, box-shadow 0.22s ease;
 }
 
 .pf-input {
-  padding: 13px 20px;
-  border-radius: 9999px;
+  padding: 12px 8px;
 }
 
 .pf-textarea {
-  padding: 14px 18px;
-  border-radius: 16px;
-  resize: vertical;
-  min-height: 112px;
+  padding: 12px 8px;
+  resize: none;
+  min-height: 92px;
 }
 
 .pf-input::placeholder,
 .pf-textarea::placeholder {
-  color: rgba(225, 190, 197, 0.52);
+  color: rgba(183, 138, 156, 0.58);
 }
 
+/* 10% Highlight ONLY on active focus underline */
 .pf-input:focus,
 .pf-textarea:focus {
-  border-color: var(--pf-primary);
-  background: rgba(16, 7, 18, 0.78);
-  box-shadow: 0 0 0 3px rgba(255, 77, 141, 0.18);
+  border-bottom-color: var(--pf-hi-10);
+  box-shadow: 0 1px 0 0 var(--pf-hi-10);
 }
 
 .pf-error {
-  padding: 9px 14px;
-  border-radius: 12px;
-  border: 1px solid rgba(255, 117, 160, 0.45);
-  background: rgba(255, 77, 141, 0.14);
-  color: #ffd0de;
-  font-size: 12px;
+  color: #ff8ab5;
+  font-size: 13px;
+  font-weight: 500;
   text-align: center;
 }
 
-/* Card Footer */
+/* Open Minimal Footer */
 .pf-footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding-top: 4px;
+  padding-top: 8px;
 }
 
 .pf-counter {
   font-size: 12px;
   font-weight: 500;
-  color: rgba(225, 190, 197, 0.72);
+  color: var(--pf-sec-muted);
+  letter-spacing: 0.04em;
 }
 
 .pf-ghost-btn {
-  padding: 9px 16px;
+  padding: 9px 14px;
   border-radius: 9999px;
-  border: 1px solid transparent;
+  border: none;
   background: transparent;
-  color: var(--pf-text-muted);
+  color: var(--pf-sec-muted);
   font-family: var(--pf-sans);
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.18s ease;
+  transition: color 0.18s ease, background 0.18s ease;
 }
 
 .pf-ghost-btn--bordered {
-  border-color: rgba(255, 179, 198, 0.28);
-  background: rgba(255, 179, 198, 0.08);
+  border-bottom: 1px solid var(--pf-sec-line);
+  border-radius: 0;
+  padding: 8px 6px;
 }
 
 .pf-ghost-btn:hover:not(:disabled) {
-  color: var(--pf-pearl);
-  background: rgba(255, 179, 198, 0.12);
+  color: #fff4f8;
 }
 
 .pf-ghost-btn:disabled {
-  opacity: 0.34;
+  opacity: 0.28;
   cursor: not-allowed;
 }
 
+/* 10% Highlight Primary Action Button */
 .pf-hot-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 10px 22px;
+  padding: 11px 24px;
   border-radius: 9999px;
   border: none;
-  background: linear-gradient(135deg, #ff3b7f 0%, #ff7eb3 100%);
-  color: #fff2f6;
+  background: var(--pf-hi-10);
+  color: #fff6f9;
   font-family: var(--pf-sans);
   font-size: 14px;
   font-weight: 600;
   letter-spacing: 0.02em;
   cursor: pointer;
-  box-shadow: 0 6px 24px rgba(255, 77, 141, 0.38);
-  transition: all 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  box-shadow: 0 6px 26px var(--pf-hi-glow);
+  transition: transform 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
 }
 
 .pf-hot-btn:hover:not(:disabled) {
-  box-shadow: 0 8px 32px rgba(255, 77, 141, 0.58);
+  background: #ff629b;
+  box-shadow: 0 8px 34px rgba(255, 77, 141, 0.56);
   transform: translateY(-1px);
 }
 
@@ -391,46 +371,47 @@ body,
 }
 
 .pf-hot-btn:disabled {
-  opacity: 0.5;
+  opacity: 0.45;
   cursor: not-allowed;
 }
 
-/* Secret Sealed Celebration View */
+/* Secret Sealed Celebration View (Boxless!) */
 .pf-done {
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
-  gap: 14px;
-  padding: 12px 6px 4px;
+  gap: 16px;
+  padding: 8px 0;
 }
 
 .pf-done-icon {
-  color: var(--pf-sakura);
-  filter: drop-shadow(0 0 18px rgba(255, 77, 141, 0.55));
+  color: var(--pf-hi-10);
+  filter: drop-shadow(0 0 18px var(--pf-hi-glow));
 }
 
 .pf-done-title {
   margin: 0;
   font-family: var(--pf-serif);
-  font-size: 30px;
+  font-size: 34px;
   font-weight: 500;
-  color: var(--pf-pearl);
+  color: #fff4f8;
 }
 
 .pf-done-text {
   margin: 0;
-  font-size: 14px;
+  font-size: 15px;
   line-height: 1.65;
-  color: var(--pf-text-muted);
-  max-width: 380px;
+  color: var(--pf-sec-30);
+  max-width: 390px;
 }
 
 .pf-done-actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: center;
-  gap: 12px;
+  gap: 18px;
   margin-top: 8px;
 }
 
@@ -443,26 +424,25 @@ body,
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 10px 18px;
-  border-radius: 9999px;
-  border: 1px solid rgba(255, 179, 198, 0.35);
-  background: rgba(25, 16, 26, 0.78);
-  color: var(--pf-pearl);
+  padding: 8px 14px;
+  border: none;
+  border-bottom: 1px solid var(--pf-sec-line);
+  background: transparent;
+  color: var(--pf-sec-30);
   font-family: var(--pf-sans);
   font-size: 12px;
   font-weight: 600;
-  backdrop-filter: blur(14px);
-  box-shadow: 0 6px 24px rgba(255, 77, 141, 0.22);
+  letter-spacing: 0.06em;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: color 0.18s ease, border-color 0.18s ease;
 }
 
 .pf-reopen-btn:hover {
-  border-color: var(--pf-primary);
-  box-shadow: 0 8px 28px rgba(255, 77, 141, 0.38);
+  color: #ffffff;
+  border-bottom-color: var(--pf-hi-10);
 }
 
-/* ─── Top-Right Rose-Glass Settings Button & Popover ────────────────────── */
+/* ─── Top-Right Minimal Settings Icon & Popover ────────────────────────── */
 
 .pf-settings-wrap {
   position: fixed;
@@ -476,47 +456,39 @@ body,
 }
 
 .pf-settings-btn {
-  width: 40px;
-  height: 40px;
+  width: 38px;
+  height: 38px;
   border-radius: 50%;
-  border: 1px solid rgba(255, 179, 198, 0.24);
-  background: rgba(255, 179, 198, 0.1);
-  color: var(--pf-text-muted);
+  border: none;
+  background: transparent;
+  color: var(--pf-sec-muted);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
   cursor: pointer;
-  transition: all 0.25s ease;
+  transition: color 0.2s ease, transform 0.25s ease;
 }
 
 .pf-settings-btn:hover {
-  border-color: rgba(255, 179, 198, 0.6);
-  color: var(--pf-pearl);
-  background: rgba(255, 77, 141, 0.16);
-  box-shadow: 0 0 20px rgba(255, 77, 141, 0.26);
+  color: var(--pf-sec-30);
   transform: rotate(35deg);
 }
 
 .pf-settings-btn.is-open {
-  border-color: var(--pf-primary);
-  color: var(--pf-pearl);
-  background: rgba(255, 77, 141, 0.22);
-  box-shadow: 0 0 22px rgba(255, 77, 141, 0.34);
+  color: var(--pf-hi-10);
   transform: rotate(90deg);
 }
 
 .pf-settings-panel {
-  width: 248px;
+  width: 236px;
   padding: 14px 16px;
-  border-radius: 18px;
-  border: 1px solid rgba(255, 179, 198, 0.22);
-  background: linear-gradient(155deg, rgba(38, 24, 39, 0.92), rgba(20, 11, 21, 0.94));
+  border-radius: 14px;
+  border: 1px solid var(--pf-sec-line);
+  background: var(--pf-main-surface);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
-  box-shadow: 0 16px 42px rgba(0, 0, 0, 0.65), 0 4px 24px rgba(255, 77, 141, 0.14);
-  color: var(--pf-text);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65);
+  color: var(--pf-sec-30);
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -527,23 +499,22 @@ body,
   align-items: center;
   justify-content: space-between;
   padding-bottom: 8px;
-  border-bottom: 1px solid rgba(255, 179, 198, 0.14);
+  border-bottom: 1px solid rgba(232, 198, 210, 0.14);
 }
 
 .pf-settings-title {
   font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.16em;
-  color: var(--pf-sakura);
+  letter-spacing: 0.18em;
+  color: var(--pf-sec-muted);
 }
 
 .pf-settings-close {
   width: 24px;
   height: 24px;
-  border: 1px solid transparent;
-  border-radius: 50%;
+  border: none;
   background: transparent;
-  color: var(--pf-outline);
+  color: var(--pf-sec-muted);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -551,8 +522,7 @@ body,
 }
 
 .pf-settings-close:hover {
-  border-color: rgba(255, 179, 198, 0.35);
-  color: var(--pf-pearl);
+  color: #ffffff;
 }
 
 .pf-settings-row {
@@ -571,48 +541,47 @@ body,
 .pf-settings-label {
   font-size: 13px;
   font-weight: 600;
-  color: var(--pf-pearl);
+  color: #f7e4eb;
 }
 
 .pf-settings-sub {
   font-size: 11px;
-  color: var(--pf-outline);
+  color: var(--pf-sec-muted);
   margin-top: 1px;
 }
 
 .pf-switch {
   position: relative;
-  width: 42px;
-  height: 24px;
+  width: 40px;
+  height: 22px;
   padding: 0;
   border-radius: 9999px;
-  border: 1px solid rgba(255, 179, 198, 0.25);
-  background: rgba(12, 5, 13, 0.72);
+  border: 1px solid var(--pf-sec-line);
+  background: rgba(12, 5, 13, 0.8);
   cursor: pointer;
   transition: all 0.2s ease;
 }
 
 .pf-switch.on {
-  border-color: var(--pf-primary);
-  background: linear-gradient(135deg, rgba(255, 59, 127, 0.45), rgba(255, 126, 179, 0.35));
-  box-shadow: 0 0 14px rgba(255, 77, 141, 0.32);
+  border-color: var(--pf-hi-10);
+  background: var(--pf-hi-10);
+  box-shadow: 0 0 12px var(--pf-hi-glow);
 }
 
 .pf-switch-thumb {
   position: absolute;
   top: 2px;
   left: 2px;
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   border-radius: 50%;
-  background: var(--pf-outline);
+  background: var(--pf-sec-muted);
   transition: transform 0.2s ease, background 0.2s ease;
 }
 
 .pf-switch.on .pf-switch-thumb {
   transform: translateX(18px);
-  background: var(--pf-pearl);
-  box-shadow: 0 0 10px rgba(255, 229, 236, 0.7);
+  background: #ffffff;
 }
 
 .pf-settings-vol {
@@ -630,50 +599,38 @@ body,
 .pf-settings-val {
   font-size: 12px;
   font-weight: 600;
-  color: var(--pf-sakura);
+  color: var(--pf-sec-30);
 }
 
 .pf-range {
   width: 100%;
-  accent-color: var(--pf-primary);
+  accent-color: var(--pf-hi-10);
   cursor: pointer;
 }
 
-/* Subtle bottom sound-unlock hint */
+/* Whisper-quiet bottom sound-unlock hint (no box!) */
 .pf-hint {
   position: fixed;
   left: 50%;
-  bottom: 20px;
+  bottom: 22px;
   transform: translateX(-50%);
   z-index: 15;
-  padding: 6px 16px;
-  border-radius: 9999px;
-  border: 1px solid rgba(255, 179, 198, 0.22);
-  background: rgba(20, 11, 21, 0.68);
-  color: rgba(255, 179, 198, 0.85);
+  color: var(--pf-sec-muted);
   font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.16em;
   text-transform: uppercase;
   pointer-events: none;
-  backdrop-filter: blur(10px);
   animation: pfHintBreath 2.4s ease-in-out infinite;
 }
 
 @keyframes pfHintBreath {
-  0%, 100% { opacity: 0.5; }
-  50% { opacity: 0.95; }
+  0%, 100% { opacity: 0.4; }
+  50% { opacity: 0.9; }
 }
 
 @media (max-width: 560px) {
-  .pf-glass-card {
-    padding: 24px 18px 20px;
-    border-radius: 20px;
-  }
   .pf-question {
-    font-size: 25px;
-  }
-  .pf-chips {
-    grid-template-columns: 1fr;
+    font-size: 27px;
   }
 }

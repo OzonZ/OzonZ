@@ -1,6 +1,8 @@
 // Dedicated full-screen PINK VECTOR NEXUS audio-reactive background visualizer
-// Palette: Velvet plum-black (#0c050d), glowing rose (#ff4d8d), soft sakura (#ffb3c6),
-//          warm pearl-blush (#ffe5ec) — zero harsh cyan.
+// Strict 60-30-10 Pink Velvet Color Ratio:
+//   60% Main Dominant : #0c050d (Deep velvet plum-black canvas)
+//   30% Secondary     : #d9a9bc / #e8c6d2 (Soft dusty rose rings, wireframe, FFT base)
+//   10% Highlight     : #ff4d8d (Luminous rose pink — sweeping orbital arc, vertices, peaks)
 
 const TAU = Math.PI * 2;
 
@@ -47,18 +49,13 @@ export class VectorNexusBackground {
     this.dpr = 1;
     this.time = 0;
 
-    // Smooth pointer parallax state
     this.pointer = { x: 0.5, y: 0.5, smoothX: 0.5, smoothY: 0.5, active: false };
-
-    // 3D icosahedron rotation & reactivity
     this.rotX = 0.42;
     this.rotY = 0.65;
     this.rotZ = 0.18;
     this.spinKick = 0;
     this.pulse = 0;
     this.spectrumSmooth = new Float32Array(96);
-
-    // Subtle rose-sakura interactive ripples
     this.ripples = [];
   }
 
@@ -85,13 +82,7 @@ export class VectorNexusBackground {
   triggerPulse(px, py, hue = 338) {
     this.spinKick = Math.min(2.2, this.spinKick + 0.75);
     this.pulse = 1;
-    this.ripples.push({
-      x: px,
-      y: py,
-      radius: 10,
-      hue,
-      life: 0.9,
-    });
+    this.ripples.push({ x: px, y: py, radius: 10, hue, life: 0.9 });
   }
 
   ingestEvents(firedEvents) {
@@ -122,7 +113,6 @@ export class VectorNexusBackground {
     const beat = beatPulse(frame.cycle * 4);
     const bar = beatPulse(frame.cycle);
 
-    // Smooth pointer parallax interpolation
     const targetX = this.pointer.active ? this.pointer.x : 0.5;
     const targetY = this.pointer.active ? this.pointer.y : 0.5;
     const pSmooth = 1 - Math.exp(-safeDt * 4.5);
@@ -132,26 +122,27 @@ export class VectorNexusBackground {
     this.spinKick *= Math.exp(-safeDt * 2.8);
     this.pulse *= Math.exp(-safeDt * 4.5);
 
-    const speedMul = (frame.isPlaying ? 1 : 0.48) + frame.mid * 0.9 + this.spinKick * 0.6;
-    this.rotY += safeDt * 0.34 * speedMul;
-    this.rotX += safeDt * 0.2 * speedMul;
-    this.rotZ += safeDt * 0.09 * speedMul;
+    const speedMul = (frame.isPlaying ? 1 : 0.45) + frame.mid * 0.85 + this.spinKick * 0.55;
+    this.rotY += safeDt * 0.32 * speedMul;
+    this.rotX += safeDt * 0.19 * speedMul;
+    this.rotZ += safeDt * 0.08 * speedMul;
 
-    // 1. Deep velvet plum-black canvas + dreamy ambient rose blush glow
-    ctx.fillStyle = frame.isPlaying ? 'rgba(12, 5, 13, 0.78)' : 'rgba(12, 5, 13, 0.86)';
+    // 1. 60% Dominant Deep Velvet Plum-Black Canvas
+    ctx.fillStyle = frame.isPlaying ? 'rgba(12, 5, 13, 0.82)' : 'rgba(12, 5, 13, 0.88)';
     ctx.fillRect(0, 0, w, h);
 
-    const glowRad = Math.max(w, h) * 0.54;
+    // Subtle soft dusty-rose center halo (keeps 60% dark calm)
+    const glowRad = Math.max(w, h) * 0.48;
     const bgGrad = ctx.createRadialGradient(cx, cy, 12, cx, cy, glowRad);
-    bgGrad.addColorStop(0, `rgba(255, 77, 141, ${0.12 + frame.low * 0.14})`);
-    bgGrad.addColorStop(0.42, `rgba(255, 179, 198, ${0.045 + frame.mid * 0.06})`);
+    bgGrad.addColorStop(0, `rgba(217, 169, 188, ${0.055 + frame.low * 0.065})`);
+    bgGrad.addColorStop(0.5, `rgba(255, 77, 141, ${0.02 + frame.mid * 0.03})`);
     bgGrad.addColorStop(1, 'rgba(12, 5, 13, 0)');
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, w, h);
 
-    // 2. Delicate rose-sakura horizontal oscilloscope wave
+    // 2. 30% Secondary Dusty-Rose Horizontal Oscilloscope Line
     ctx.save();
-    ctx.strokeStyle = `rgba(255, 179, 198, ${0.24 + frame.mid * 0.26})`;
+    ctx.strokeStyle = `rgba(232, 198, 210, ${0.18 + frame.mid * 0.22})`;
     ctx.lineWidth = 1;
     ctx.beginPath();
     const waveSpan = Math.min(w * 0.84, minDim * 0.98);
@@ -163,7 +154,7 @@ export class VectorNexusBackground {
         const u = i / (len - 1);
         const x = waveStartX + u * waveSpan;
         const env = Math.sin(u * Math.PI);
-        const amp = ((frame.timeData[i] - 128) / 128) * (28 + frame.mid * 36) * env;
+        const amp = ((frame.timeData[i] - 128) / 128) * (24 + frame.mid * 32) * env;
         if (i === 0) ctx.moveTo(x, cy + amp);
         else ctx.lineTo(x, cy + amp);
       }
@@ -172,7 +163,7 @@ export class VectorNexusBackground {
         const u = i / 64;
         const x = waveStartX + u * waveSpan;
         const env = Math.sin(u * Math.PI);
-        const amp = Math.sin(u * 18 + this.time * 2.0) * 3.5 * env;
+        const amp = Math.sin(u * 18 + this.time * 1.9) * 3 * env;
         if (i === 0) ctx.moveTo(x, cy + amp);
         else ctx.lineTo(x, cy + amp);
       }
@@ -180,63 +171,56 @@ export class VectorNexusBackground {
     ctx.stroke();
     ctx.restore();
 
-    // 3. Concentric delicate sakura telemetry rings
-    const outerR = minDim * 0.39;
+    // 3. 30% Secondary Concentric Dusty-Rose Rings
+    const outerR = minDim * 0.41;
     const ringScales = [0.64, 0.73, 0.82, 0.91, 1.0];
     ringScales.forEach((s, idx) => {
-      const r = outerR * s + (idx === 4 ? frame.low * 6 : 0);
+      const r = outerR * s + (idx === 4 ? frame.low * 5 : 0);
       ctx.strokeStyle =
         idx === 4
-          ? `rgba(255, 179, 198, ${0.32 + beat * 0.16})`
-          : `rgba(255, 179, 198, ${0.12 + (idx % 2) * 0.06})`;
-      ctx.lineWidth = idx === 4 ? 1.15 : 0.85;
+          ? `rgba(232, 198, 210, ${0.26 + beat * 0.14})`
+          : `rgba(217, 169, 188, ${0.1 + (idx % 2) * 0.05})`;
+      ctx.lineWidth = idx === 4 ? 1.1 : 0.8;
       ctx.beginPath();
       ctx.arc(cx, cy, r, 0, TAU);
       ctx.stroke();
     });
 
-    // Slow dashed inner calibration ring
     ctx.save();
     ctx.translate(cx, cy);
-    ctx.rotate(-this.time * 0.11);
-    ctx.setLineDash([3, 7]);
-    ctx.strokeStyle = 'rgba(255, 179, 198, 0.2)';
-    ctx.lineWidth = 1;
+    ctx.rotate(-this.time * 0.1);
+    ctx.setLineDash([3, 8]);
+    ctx.strokeStyle = 'rgba(217, 169, 188, 0.16)';
+    ctx.lineWidth = 0.9;
     ctx.beginPath();
     ctx.arc(0, 0, outerR * 0.775, 0, TAU);
     ctx.stroke();
     ctx.setLineDash([]);
     ctx.restore();
 
-    // 4. Opposing sweeping glowing hot-rose & pearl-blush orbital arcs
-    const arcBaseAng = (frame.isPlaying ? frame.cycle * 0.75 : this.time * 0.14) * TAU;
-    const arcSpan1 = 0.9 + frame.mid * 0.45 + beat * 0.16;
-    const arcSpan2 = 0.72 + frame.high * 0.4 + this.pulse * 0.2;
+    // 4. 10% Highlight Sweeping Hot-Rose Orbital Arcs (#ff4d8d)
+    const arcBaseAng = (frame.isPlaying ? frame.cycle * 0.75 : this.time * 0.13) * TAU;
+    const arcSpan1 = 0.84 + frame.mid * 0.42 + beat * 0.14;
+    const arcSpan2 = 0.64 + frame.high * 0.36 + this.pulse * 0.18;
 
     ctx.lineCap = 'round';
-    ctx.strokeStyle = `rgba(255, 77, 141, ${0.68 + frame.mid * 0.28})`;
+    ctx.strokeStyle = `rgba(255, 77, 141, ${0.72 + frame.mid * 0.24})`;
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.arc(cx, cy, outerR * 0.865, arcBaseAng, arcBaseAng + arcSpan1);
     ctx.stroke();
 
-    ctx.strokeStyle = `rgba(255, 179, 198, ${0.5 + frame.low * 0.34})`;
-    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = `rgba(255, 77, 141, ${0.42 + frame.low * 0.34})`;
+    ctx.lineWidth = 1.4;
     ctx.beginPath();
     ctx.arc(cx, cy, outerR * 0.865, arcBaseAng + Math.PI, arcBaseAng + Math.PI + arcSpan2);
     ctx.stroke();
-
-    ctx.strokeStyle = `rgba(255, 229, 236, ${0.3 + beat * 0.22})`;
-    ctx.lineWidth = 1.15;
-    ctx.beginPath();
-    ctx.arc(cx, cy, outerR * 0.955, -arcBaseAng * 0.65, -arcBaseAng * 0.65 + 0.6);
-    ctx.stroke();
     ctx.lineCap = 'butt';
 
-    // 5. Outer 360° Radial FFT Spectrum Bars in warm rose -> pearl-blush
+    // 5. Outer 360° Radial FFT Spectrum Ring (30% dusty rose base -> 10% #ff4d8d only on peaks)
     const barCount = this.spectrumSmooth.length;
     const baseTickR = outerR * 1.015;
-    const maxBarLen = minDim * 0.115;
+    const maxBarLen = minDim * 0.11;
     const smoothRate = 1 - Math.exp(-safeDt * 16);
 
     for (let i = 0; i < barCount; i++) {
@@ -247,7 +231,7 @@ export class VectorNexusBackground {
         const bin = Math.min(frame.freqData.length - 1, Math.floor(Math.pow(u, 1.35) * 165) + 2);
         target = frame.freqData[bin] / 255;
       } else {
-        target = 0.08 + 0.09 * Math.pow(0.5 + 0.5 * Math.sin(u * Math.PI * 5 + this.time * 1.4), 2);
+        target = 0.07 + 0.08 * Math.pow(0.5 + 0.5 * Math.sin(u * Math.PI * 5 + this.time * 1.3), 2);
       }
 
       this.spectrumSmooth[i] += (target - this.spectrumSmooth[i]) * smoothRate;
@@ -265,23 +249,21 @@ export class VectorNexusBackground {
       const x1 = cx + cosA * (baseTickR + barLen);
       const y1 = cy + sinA * (baseTickR + barLen);
 
-      const alpha = 0.3 + val * 0.68;
+      const alpha = 0.24 + val * 0.68;
       ctx.strokeStyle =
-        val > 0.68
-          ? `rgba(255, 229, 236, ${alpha})`
-          : val > 0.36
-            ? `rgba(255, 117, 160, ${alpha})`
-            : `rgba(255, 179, 198, ${alpha * 0.85})`;
-      ctx.lineWidth = isMajor || val > 0.35 ? 1.6 : 1.05;
+        val > 0.62
+          ? `rgba(255, 77, 141, ${alpha})`
+          : `rgba(232, 198, 210, ${alpha * 0.85})`;
+      ctx.lineWidth = isMajor || val > 0.35 ? 1.5 : 1.0;
       ctx.beginPath();
       ctx.moveTo(x0, y0);
       ctx.lineTo(x1, y1);
       ctx.stroke();
     }
 
-    // 6. Rotating 3D Wireframe Icosahedron (rose-pink & sakura edges + pearl-blush vertices)
-    const rx = this.rotX + (this.pointer.smoothY - 0.5) * 0.78;
-    const ry = this.rotY + (this.pointer.smoothX - 0.5) * 1.02;
+    // 6. Rotating 3D Icosahedron (30% muted rose edges + 10% #ff4d8d vertex sparks)
+    const rx = this.rotX + (this.pointer.smoothY - 0.5) * 0.72;
+    const ry = this.rotY + (this.pointer.smoothX - 0.5) * 0.96;
     const rz = this.rotZ;
 
     const cosX = Math.cos(rx);
@@ -291,7 +273,7 @@ export class VectorNexusBackground {
     const cosZ = Math.cos(rz);
     const sinZ = Math.sin(rz);
 
-    const scale = minDim * (0.205 + frame.low * 0.04 + beat * 0.014 + this.pulse * 0.016);
+    const scale = minDim * (0.22 + frame.low * 0.038 + beat * 0.012 + this.pulse * 0.015);
     const camDist = 3.35;
 
     const projected = ICOSAHEDRON.verts.map(([vx, vy, vz]) => {
@@ -321,21 +303,12 @@ export class VectorNexusBackground {
     for (const edge of sortedEdges) {
       const depthNorm = Math.min(1, Math.max(0, (edge.avgZ + 1) * 0.5));
       const isFront = depthNorm > 0.5;
-      const alpha = 0.2 + Math.pow(depthNorm, 1.35) * (0.7 + this.pulse * 0.14);
-      const lineW = isFront ? 1.4 + depthNorm * 0.55 + beat * 0.25 : 0.9;
-
-      if (depthNorm > 0.65) {
-        ctx.strokeStyle = `rgba(255, 77, 141, ${(depthNorm - 0.52) * 0.34})`;
-        ctx.lineWidth = lineW + 3.6;
-        ctx.beginPath();
-        ctx.moveTo(edge.a.x, edge.a.y);
-        ctx.lineTo(edge.b.x, edge.b.y);
-        ctx.stroke();
-      }
+      const alpha = 0.14 + Math.pow(depthNorm, 1.4) * (0.58 + this.pulse * 0.14);
+      const lineW = isFront ? 1.25 + depthNorm * 0.45 + beat * 0.2 : 0.8;
 
       ctx.strokeStyle = isFront
-        ? `rgba(255, 143, 184, ${Math.min(1, alpha)})`
-        : `rgba(255, 77, 141, ${alpha * 0.72})`;
+        ? `rgba(232, 198, 210, ${Math.min(0.92, alpha)})`
+        : `rgba(183, 138, 156, ${alpha * 0.72})`;
       ctx.lineWidth = lineW;
       ctx.beginPath();
       ctx.moveTo(edge.a.x, edge.a.y);
@@ -343,33 +316,33 @@ export class VectorNexusBackground {
       ctx.stroke();
     }
 
-    // Glowing pearl-blush vertices (#ffe5ec) with soft rose aura
+    // 10% Highlight glowing hot-rose vertices (#ff4d8d)
     for (const p of projected) {
       const depthNorm = Math.min(1, Math.max(0, (p.z + 1) * 0.5));
-      const r = 1.55 + depthNorm * 1.4 + this.pulse * 0.9;
+      const r = 1.5 + depthNorm * 1.4 + this.pulse * 0.9;
 
-      ctx.fillStyle = `rgba(255, 77, 141, ${0.18 + depthNorm * 0.3})`;
+      ctx.fillStyle = `rgba(255, 77, 141, ${0.18 + depthNorm * 0.34})`;
       ctx.beginPath();
-      ctx.arc(p.x, p.y, r * 3.3, 0, TAU);
+      ctx.arc(p.x, p.y, r * 3.4, 0, TAU);
       ctx.fill();
 
-      ctx.fillStyle = `rgba(255, 229, 236, ${0.5 + depthNorm * 0.5})`;
+      ctx.fillStyle = `rgba(255, 118, 168, ${0.55 + depthNorm * 0.45})`;
       ctx.beginPath();
       ctx.arc(p.x, p.y, r, 0, TAU);
       ctx.fill();
     }
 
-    // Subtle rose downbeat ring echo
+    // Subtle 10% rose downbeat echo
     if (bar > 0.04 && frame.isPlaying) {
       const echoR = outerR * (0.62 + (1 - bar) * 0.45);
-      ctx.strokeStyle = `rgba(255, 117, 160, ${bar * 0.28})`;
-      ctx.lineWidth = 1.25;
+      ctx.strokeStyle = `rgba(255, 77, 141, ${bar * 0.24})`;
+      ctx.lineWidth = 1.2;
       ctx.beginPath();
       ctx.arc(cx, cy, echoR, 0, TAU);
       ctx.stroke();
     }
 
-    // Warm rose-sakura interactive ripples
+    // Subtle highlight ripples
     for (let i = this.ripples.length - 1; i >= 0; i--) {
       const r = this.ripples[i];
       r.radius += safeDt * 185;
@@ -378,8 +351,8 @@ export class VectorNexusBackground {
         this.ripples.splice(i, 1);
         continue;
       }
-      ctx.strokeStyle = `hsla(${r.hue}, 96%, 76%, ${r.life * 0.6})`;
-      ctx.lineWidth = 1.6 * r.life;
+      ctx.strokeStyle = `rgba(255, 77, 141, ${r.life * 0.55})`;
+      ctx.lineWidth = 1.4 * r.life;
       ctx.beginPath();
       ctx.arc(r.x, r.y, r.radius, 0, TAU);
       ctx.stroke();
