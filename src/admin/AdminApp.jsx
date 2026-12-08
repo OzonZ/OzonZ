@@ -4,9 +4,9 @@ import {
   Cloud,
   Download,
   ExternalLink,
-  HardDrive,
   Heart,
   Lock,
+  RefreshCw,
   Search,
   Trash2,
   Unlock,
@@ -15,6 +15,7 @@ import {
   SECRET_DISCLAIMER,
   SECRET_QUESTIONS,
   deleteSecretAnswer,
+  fetchSecretAnswers,
   subscribeSecretAnswers,
 } from '../lib/answers';
 import './admin.css';
@@ -43,10 +44,12 @@ export default function AdminApp() {
 
   const [state, setState] = useState({
     items: [],
-    cloudConfigured: false,
+    loading: true,
+    cloudConfigured: true,
     cloudConnected: false,
     cloudError: null,
   });
+  const [refreshing, setRefreshing] = useState(false);
   const [search, setSearch] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
 
@@ -84,16 +87,33 @@ export default function AdminApp() {
     setConfirmDeleteId(null);
   };
 
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    try {
+      const items = await fetchSecretAnswers();
+      setState({
+        items,
+        loading: false,
+        cloudConfigured: true,
+        cloudConnected: true,
+        cloudError: null,
+      });
+    } catch (err) {
+      setState((prev) => ({
+        ...prev,
+        loading: false,
+        cloudConnected: false,
+        cloudError: err?.message || 'Failed to fetch answers from Firebase',
+      }));
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
   const handleDelete = async (item) => {
     try {
       await deleteSecretAnswer(item);
       setConfirmDeleteId(null);
-      if (!state.cloudConnected) {
-        setState((prev) => ({
-          ...prev,
-          items: prev.items.filter((x) => x.id !== item.id),
-        }));
-      }
     } catch (err) {
       console.warn('Delete failed:', err);
     }
@@ -181,20 +201,30 @@ export default function AdminApp() {
             {state.cloudConnected ? (
               <>
                 <Cloud size={13} />
-                <span>Firestore Live</span>
+                <span>Firebase Live</span>
               </>
             ) : state.cloudError ? (
               <>
                 <AlertTriangle size={13} />
-                <span>Cloud Sync Error</span>
+                <span>Firebase Error</span>
               </>
             ) : (
               <>
-                <HardDrive size={13} />
-                <span>Local Preview</span>
+                <Cloud size={13} />
+                <span>Connecting...</span>
               </>
             )}
           </span>
+
+          <button
+            type="button"
+            className="adm-btn"
+            onClick={handleRefresh}
+            disabled={refreshing}
+          >
+            <RefreshCw size={14} />
+            <span>{refreshing ? 'Syncing...' : 'Refresh'}</span>
+          </button>
 
           <a className="adm-btn" href="./page2.html">
             <ExternalLink size={14} />
@@ -261,7 +291,13 @@ export default function AdminApp() {
       </section>
 
       <main className="adm-list">
-        {filteredItems.length === 0 ? (
+        {state.loading && state.items.length === 0 ? (
+          <div className="adm-empty">
+            <Cloud size={26} />
+            <h2>Loading answers from Firebase...</h2>
+            <p>Connecting to online database.</p>
+          </div>
+        ) : filteredItems.length === 0 ? (
           <div className="adm-empty">
             <Heart size={28} />
             <h2>{state.items.length === 0 ? 'No answers yet' : 'No matching answers'}</h2>

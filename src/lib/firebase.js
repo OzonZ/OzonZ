@@ -9,15 +9,14 @@ import {
   serverTimestamp,
 } from 'firebase/firestore';
 
-// ── Firebase config ───────────────────────────────────────────────────────────
-// TODO: Replace with your actual Firebase project config
+// ── Firebase config (public client SDK identifiers for ozonz-b4c0e) ───────────
 const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
-  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
-  appId: import.meta.env.VITE_FIREBASE_APP_ID,
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || 'AIzaSyAudPLQB4FouYT3iAH6kfP-dVt08jvlyvM',
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || 'ozonz-b4c0e.firebaseapp.com',
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || 'ozonz-b4c0e',
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || 'ozonz-b4c0e.firebasestorage.app',
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '90642507957',
+  appId: import.meta.env.VITE_FIREBASE_APP_ID || '1:90642507957:web:11d14c25380d151747f6fc',
 };
 
 let app = null;

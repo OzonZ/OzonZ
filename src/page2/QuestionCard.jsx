@@ -55,8 +55,9 @@ export default function QuestionCard({ onInteractPulse, onCompleteChime }) {
       await submitSecretAnswers(answers);
       setSubmitted(true);
       onCompleteChime?.();
-    } catch {
-      setErrorMsg('Could not save right now — please try again.');
+    } catch (err) {
+      console.error('Firebase submit failed:', err);
+      setErrorMsg('Could not send online right now — please check your internet and try again.');
     } finally {
       setSubmitting(false);
     }
