@@ -15,9 +15,12 @@ import {
 import {
   sfxBody,
   sfxBuy,
+  sfxCaress,
   sfxCrit,
   sfxHappy,
   sfxHead,
+  sfxHold,
+  sfxKiss,
   sfxLevelUp,
   sfxLimb,
   unlockAudio,
@@ -64,16 +67,18 @@ function loadInitialState() {
     const raw = window.localStorage.getItem(STATE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
+      const validOwned = Array.isArray(parsed.ownedPoses)
+        ? parsed.ownedPoses.filter((id) => Boolean(POSE_BY_ID[id]))
+        : [];
+      const ownedPoses = Array.from(new Set(['normal', ...validOwned]));
       return {
         score: Math.max(0, Number(parsed.score) || 0),
         coins: Math.max(0, Number(parsed.coins) || 0),
         tapLevel: Math.max(1, Math.min(TAP_POWER_MAX, Number(parsed.tapLevel) || 1)),
         critLevel: Math.max(0, Math.min(CRIT_MAX, Number(parsed.critLevel) || 0)),
         autoPatLevel: Math.max(0, Math.min(AUTOPAT_MAX, Number(parsed.autoPatLevel) || 0)),
-        ownedPoses: Array.isArray(parsed.ownedPoses) && parsed.ownedPoses.length > 0
-          ? Array.from(new Set(['normal', ...parsed.ownedPoses]))
-          : ['normal'],
-        activePose: POSE_BY_ID[parsed.activePose] ? parsed.activePose : 'normal',
+        ownedPoses,
+        activePose: ownedPoses.includes(parsed.activePose) ? parsed.activePose : 'normal',
       };
     }
   } catch {
@@ -106,6 +111,7 @@ export default function NonStickman({ interactive = true }) {
   const [face, setFace] = useState('idle'); // idle | ouch | happy
   const [hit, setHit] = useState({ part: null, n: 0 });
   const [particles, setParticles] = useState([]);
+  const [kissMarks, setKissMarks] = useState([]);
   const [bubble, setBubble] = useState(null);
   const [combo, setCombo] = useState(0);
   const [toast, setToast] = useState(null);
@@ -115,6 +121,7 @@ export default function NonStickman({ interactive = true }) {
   const [shopTab, setShopTab] = useState('upgrades'); // upgrades | poses
 
   const { score, coins, tapLevel, critLevel, autoPatLevel, ownedPoses, activePose } = game;
+  const poseMeta = POSE_BY_ID[activePose] || POSES[0];
 
   const levelIdx = getLevelIndex(score);
   const level = LEVELS[levelIdx];
@@ -150,9 +157,17 @@ export default function NonStickman({ interactive = true }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [shopOpen]);
 
-  const spawnParticles = useCallback((x, y, gainText, verb, isCrit = false) => {
+  const spawnParticles = useCallback((x, y, gainText, verb, isCrit = false, modeId = 'normal') => {
     const id = ++uid;
     const count = isCrit ? 12 : 7;
+    const pool = isCrit
+      ? ['💖', '💘', '✨', '🌟', '💗']
+      : modeId === 'kiss'
+        ? ['💋', '💖', '💘', '💕', '✨']
+        : modeId === 'caress'
+          ? ['✨', '💗', '🌸', '💕', '💖']
+          : ['💗', '💖', '💕', '✨', '💘'];
+
     const hearts = Array.from({ length: count }, (_, i) => {
       const angle = (i / count) * Math.PI * 2 + Math.random() * 0.5;
       const dist = (isCrit ? 68 : 48) + Math.random() * 52;
@@ -163,7 +178,7 @@ export default function NonStickman({ interactive = true }) {
         y,
         dx: Math.cos(angle) * dist,
         dy: Math.sin(angle) * dist - 22,
-        emoji: pick(isCrit ? ['💖', '💘', '✨', '🌟', '💗'] : ['💗', '💖', '💕', '✨', '💘']),
+        emoji: pick(pool),
       };
     });
     const items = [
@@ -175,6 +190,16 @@ export default function NonStickman({ interactive = true }) {
     setTimeout(() => {
       setParticles((prev) => prev.filter((p) => !p.id.startsWith(`${id}-`)));
     }, 1300);
+  }, []);
+
+  // Leave a cute fading kiss mark when in Kiss mode
+  const spawnKissMark = useCallback((x, y) => {
+    const id = ++uid;
+    const rot = -22 + Math.random() * 44;
+    setKissMarks((prev) => [...prev, { id, x, y, rot }].slice(-12));
+    setTimeout(() => {
+      setKissMarks((prev) => prev.filter((k) => k.id !== id));
+    }, 2400);
   }, []);
 
   // Auto-Pat passive generator when upgraded
@@ -196,11 +221,11 @@ export default function NonStickman({ interactive = true }) {
       if (rect) {
         const rx = rect.width * (0.42 + Math.random() * 0.16);
         const ry = rect.height * (0.38 + Math.random() * 0.22);
-        spawnParticles(rx, ry, `+${autoGain} 💗`, 'แปะ~', false);
+        spawnParticles(rx, ry, `+${autoGain} 💗`, 'แปะ~', false, activePose);
       }
     }, intervalMs);
     return () => clearInterval(timer);
-  }, [autoPatLevel, interactive, spawnParticles]);
+  }, [activePose, autoPatLevel, interactive, spawnParticles]);
 
   const handleHit = useCallback(
     (part, e) => {
@@ -208,6 +233,7 @@ export default function NonStickman({ interactive = true }) {
       e.stopPropagation();
       unlockAudio();
       const conf = PARTS[part];
+      const modeBonus = poseMeta.bonusGain || 0;
 
       // Combo tracking
       const now = performance.now();
@@ -218,51 +244,75 @@ export default function NonStickman({ interactive = true }) {
       const comboBonus = Math.floor(comboRef.current / 5);
       const tapBonus = getTapPowerBonus(tapLevel);
       const isCrit = critLevel > 0 && Math.random() < getCritChance(critLevel);
-      const rawGain = conf.gain + tapBonus + comboBonus;
+      const rawGain = conf.gain + tapBonus + modeBonus + comboBonus;
       const gain = isCrit ? rawGain * 3 : rawGain;
 
-      // Sound
+      // Mode-specific sound
       if (isCrit) {
         sfxCrit();
+      } else if (activePose === 'kiss') {
+        sfxKiss();
+      } else if (activePose === 'caress' || activePose === 'clingy') {
+        sfxCaress();
+      } else if (activePose === 'hold') {
+        sfxHold();
       } else {
         conf.sfx();
       }
       setTimeout(() => sfxHappy(), 140);
 
-      // Particles at click position
+      // Particles & kiss mark at click position
       const rect = stageRef.current?.getBoundingClientRect();
       if (rect) {
+        const px = e.clientX - rect.left;
+        const py = e.clientY - rect.top;
+        if (activePose === 'kiss') {
+          spawnKissMark(px, py);
+        }
         spawnParticles(
-          e.clientX - rect.left,
-          e.clientY - rect.top,
+          px,
+          py,
           isCrit ? `CRIT +${gain} 💘` : `+${gain} 💗`,
-          isCrit ? 'ใจละลาย!!' : conf.verb,
-          isCrit
+          isCrit ? 'ใจละลาย!!' : poseMeta.verb || conf.verb,
+          isCrit,
+          activePose
         );
       }
 
-      // Part wiggle + whole body squash
+      // Part wiggle + whole body reaction
       setHit((prev) => ({ part, n: prev.n + 1 }));
       const dir = e.clientX < (rect ? rect.left + rect.width / 2 : 0) ? 1 : -1;
+      const isGentle = activePose === 'caress' || activePose === 'kiss' || activePose === 'hold' || activePose === 'clingy';
       if (figureScope.current) {
         animateFigure(
           figureScope.current,
-          {
-            scaleY: [1, isCrit ? 0.84 : 0.9, 1.06, 0.98, 1],
-            scaleX: [1, isCrit ? 1.14 : 1.08, 0.96, 1.01, 1],
-            rotate: [0, dir * (isCrit ? 10 : 6), -dir * 3, dir, 0],
-          },
-          { duration: 0.5, ease: 'easeOut' }
+          isGentle
+            ? {
+                scaleY: [1, 1.05, 0.97, 1.02, 1],
+                scaleX: [1, 0.97, 1.04, 0.99, 1],
+                rotate: [0, dir * 5, -dir * 4, dir * 2, 0],
+              }
+            : {
+                scaleY: [1, isCrit ? 0.84 : 0.9, 1.06, 0.98, 1],
+                scaleX: [1, isCrit ? 1.14 : 1.08, 0.96, 1.01, 1],
+                rotate: [0, dir * (isCrit ? 10 : 6), -dir * 3, dir, 0],
+              },
+          { duration: 0.52, ease: 'easeOut' }
         );
       }
 
-      // Face: ouch -> happy -> idle
+      // Face: gentle modes go straight to blushing happy; normal/bow briefly ouch -> happy
       clearTimeout(faceTimerRef.current);
-      setFace('ouch');
-      faceTimerRef.current = setTimeout(() => {
+      if (isGentle) {
         setFace('happy');
-        faceTimerRef.current = setTimeout(() => setFace('idle'), 1600);
-      }, 200);
+        faceTimerRef.current = setTimeout(() => setFace('idle'), 1900);
+      } else {
+        setFace('ouch');
+        faceTimerRef.current = setTimeout(() => {
+          setFace('happy');
+          faceTimerRef.current = setTimeout(() => setFace('idle'), 1600);
+        }, 200);
+      }
 
       // Affection + Coins + level up
       setGame((prev) => {
@@ -280,11 +330,11 @@ export default function NonStickman({ interactive = true }) {
         };
       });
 
-      // Pose-aware speech bubble
+      // Mode-aware speech bubble
       clearTimeout(bubbleTimerRef.current);
-      const poseLines = POSE_BY_ID[activePose]?.lines || [];
+      const poseLines = poseMeta.lines || [];
       let line;
-      if (poseLines.length > 0 && Math.random() < 0.5) {
+      if (poseLines.length > 0 && Math.random() < 0.72) {
         line = pick(poseLines);
       } else if (Math.random() < 0.3) {
         line = pick(LOVE_LINES);
@@ -292,9 +342,9 @@ export default function NonStickman({ interactive = true }) {
         line = pick(conf.lines);
       }
       setBubble({ id: ++uid, text: line });
-      bubbleTimerRef.current = setTimeout(() => setBubble(null), 1500);
+      bubbleTimerRef.current = setTimeout(() => setBubble(null), 1700);
     },
-    [activePose, animateFigure, critLevel, figureScope, interactive, spawnParticles, tapLevel]
+    [activePose, animateFigure, critLevel, figureScope, interactive, poseMeta, spawnKissMark, spawnParticles, tapLevel]
   );
 
   useEffect(() => {
@@ -354,7 +404,7 @@ export default function NonStickman({ interactive = true }) {
   const handlePoseAction = (pose) => {
     unlockAudio();
     if (ownedPoses.includes(pose.id)) {
-      sfxLimb();
+      sfxCaress();
       setGame((prev) => ({ ...prev, activePose: pose.id }));
       if (pose.lines.length > 0) {
         setBubble({ id: ++uid, text: pick(pose.lines) });
@@ -369,7 +419,7 @@ export default function NonStickman({ interactive = true }) {
       ownedPoses: [...prev.ownedPoses, pose.id],
       activePose: pose.id,
     }));
-    setToast({ id: ++uid, text: `${pose.emoji} ปลดล็อกท่า "${pose.name}"!` });
+    setToast({ id: ++uid, text: `${pose.emoji} ปลดล็อกโหมด "${pose.name}"!` });
     if (pose.lines.length > 0) {
       setBubble({ id: ++uid, text: pick(pose.lines) });
     }
@@ -389,20 +439,26 @@ export default function NonStickman({ interactive = true }) {
     comboRef.current = 0;
   };
 
-  const blushOpacity = Math.min(0.95, 0.25 + levelIdx * 0.12 + (face === 'happy' ? 0.25 : 0));
+  const isCaress = activePose === 'caress';
+  const isKiss = activePose === 'kiss';
+  const isHold = activePose === 'hold';
+  const isClingy = activePose === 'clingy';
+  const isBow = activePose === 'bow';
+
+  const blushOpacity = Math.min(
+    1,
+    0.28 +
+      levelIdx * 0.11 +
+      (face === 'happy' ? 0.25 : 0) +
+      (isKiss || isCaress || isClingy ? 0.35 : 0)
+  );
   const hitKey = (part) => (hit.part === part ? `${part}-${hit.n}` : part);
   const hitClass = (part) => (hit.part === part ? `nm-hit-${part.replace(/[LR]$/, '')}` : '');
 
-  const isBow = activePose === 'bow';
-  const isZen = activePose === 'zen';
-  const isDisco = activePose === 'disco';
-  const isSpin = activePose === 'spin';
-  const isCrab = activePose === 'crab';
-  const isHandstand = activePose === 'handstand';
-
-  // Head coordinates (moves low when bowing!)
   const headCx = isBow ? 182 : 130;
-  const headCy = isBow ? 302 : isCrab ? 132 : isZen ? 94 : 100;
+  const headCy = isBow ? 302 : 100;
+  const showHeartEyes = (isMaxLove || isKiss) && face !== 'ouch' && !isBow;
+  const showBlissEyes = !showHeartEyes && face !== 'ouch' && (isCaress || isBow || face === 'happy');
 
   return (
     <div className="nm-wrap">
@@ -443,7 +499,7 @@ export default function NonStickman({ interactive = true }) {
           type="button"
           className={`nm-shop-btn ${canAffordAnything ? 'has-badge' : ''}`}
           onClick={() => setShopOpen(true)}
-          aria-label="เปิดร้านค้าอัปเกรดและท่าแปลกๆ"
+          aria-label="เปิดร้านค้าอัปเกรดและโหมดอ้อน"
         >
           <span className="nm-shop-btn-ico">🛍️</span>
           <span className="nm-shop-btn-txt">ร้านค้า</span>
@@ -451,9 +507,9 @@ export default function NonStickman({ interactive = true }) {
         </button>
       </div>
 
-      {/* Quick Pose Bar (appears once any weird pose is unlocked) */}
+      {/* Quick Mode Bar (appears once any mode is unlocked) */}
       {ownedPoses.length > 1 && (
-        <div className="nm-pose-strip" role="group" aria-label="สลับท่าของ Non">
+        <div className="nm-pose-strip" role="group" aria-label="สลับโหมดของ Non">
           {POSES.filter((p) => ownedPoses.includes(p.id)).map((p) => (
             <button
               key={p.id}
@@ -469,7 +525,10 @@ export default function NonStickman({ interactive = true }) {
       )}
 
       {/* Stage */}
-      <div ref={stageRef} className={`nm-stage ${interactive ? 'is-live' : ''}`}>
+      <div
+        ref={stageRef}
+        className={`nm-stage nm-cursor-${activePose} ${interactive ? 'is-live' : ''}`}
+      >
         <div className="nm-floor" aria-hidden="true" />
 
         <AnimatePresence>
@@ -489,67 +548,32 @@ export default function NonStickman({ interactive = true }) {
 
         <div ref={figureScope} className="nm-figure">
           <svg
-            className={`nm-svg nm-pose-${activePose} ${isMaxLove ? 'is-love' : ''}`}
+            className={`nm-svg nm-pose-${activePose} ${isMaxLove || isKiss || isHold ? 'is-love' : ''}`}
             viewBox="0 0 260 400"
             role="img"
             aria-label="Non the stickman"
           >
-            {/* Name tag ALWAYS upright at top */}
-            <g className="nm-name" transform={isBow ? 'translate(42, 188)' : isCrab ? 'translate(0, 26)' : undefined}>
+            {/* Name tag ALWAYS upright above head */}
+            <g className="nm-name" transform={isBow ? 'translate(42, 188)' : undefined}>
               <rect x="96" y="6" width="68" height="32" rx="16" className="nm-name-bg" />
               <text x="130" y="28" textAnchor="middle" className="nm-name-text">
                 Non
               </text>
             </g>
 
-            {/* Pose Props: Disco Ball */}
-            {isDisco && (
-              <g className="nm-prop-disco" aria-hidden="true">
-                <line x1="56" y1="0" x2="56" y2="48" stroke="#c9789f" strokeWidth="2.5" />
-                <circle cx="56" cy="64" r="18" fill="#ff9ac6" stroke="#fff" strokeWidth="2.5" />
-                <line x1="42" y1="64" x2="70" y2="64" stroke="#fff" strokeWidth="1.4" opacity="0.8" />
-                <line x1="56" y1="48" x2="56" y2="80" stroke="#fff" strokeWidth="1.4" opacity="0.8" />
-                <line x1="56" y1="64" x2="20" y2="112" stroke="#ff5fa2" strokeWidth="1.5" opacity="0.45" />
-                <line x1="56" y1="64" x2="98" y2="118" stroke="#ffd6e7" strokeWidth="1.5" opacity="0.55" />
+            {/* Romantic Aura for Caress / Kiss / Hold / Clingy */}
+            {(isCaress || isKiss || isHold || isClingy) && (
+              <g className="nm-love-aura" aria-hidden="true">
+                <circle cx="130" cy="185" r="88" fill="none" stroke="#ff9ac6" strokeWidth="2" strokeDasharray="5 7" opacity="0.55" />
+                <text x="52" y="96" fontSize="18">💗</text>
+                <text x="192" y="106" fontSize="16">{isKiss ? '💋' : '✨'}</text>
               </g>
             )}
 
-            {/* Pose Props: Zen Aura Rings */}
-            {isZen && (
-              <g className="nm-prop-zen" aria-hidden="true">
-                <ellipse cx="130" cy="346" rx="56" ry="12" fill="none" stroke="#ff9ac6" strokeWidth="2.5" strokeDasharray="6 6" />
-                <ellipse cx="130" cy="346" rx="34" ry="7" fill="none" stroke="#ff5fa2" strokeWidth="2" />
-              </g>
-            )}
-
-            {/* Pose Body Group (animated per pose!) */}
+            {/* Pose Body Group */}
             <g className={`nm-breathe nm-pose-rig nm-pose-rig--${activePose}`}>
               {/* Legs */}
-              {isZen ? (
-                <>
-                  <g key={hitKey('legL')} className={`nm-part nm-leg-l ${hitClass('legL')}`}>
-                    <path d="M130 250 Q82 266 96 292 L134 288" className="nm-stroke" />
-                    <path d="M130 250 Q82 266 96 292 L134 288" className="nm-hit" onPointerDown={(e) => handleHit('legL', e)} />
-                  </g>
-                  <g key={hitKey('legR')} className={`nm-part nm-leg-r ${hitClass('legR')}`}>
-                    <path d="M130 250 Q178 266 164 292 L126 288" className="nm-stroke" />
-                    <path d="M130 250 Q178 266 164 292 L126 288" className="nm-hit" onPointerDown={(e) => handleHit('legR', e)} />
-                  </g>
-                </>
-              ) : isCrab ? (
-                <>
-                  <g key={hitKey('legL')} className={`nm-part nm-leg-l ${hitClass('legL')}`}>
-                    <path d="M130 278 L84 304 L76 360" className="nm-stroke" />
-                    <ellipse cx="72" cy="364" rx="13" ry="7" className="nm-shoe" />
-                    <path d="M130 278 L84 304 L76 360" className="nm-hit" onPointerDown={(e) => handleHit('legL', e)} />
-                  </g>
-                  <g key={hitKey('legR')} className={`nm-part nm-leg-r ${hitClass('legR')}`}>
-                    <path d="M130 278 L176 304 L184 360" className="nm-stroke" />
-                    <ellipse cx="188" cy="364" rx="13" ry="7" className="nm-shoe" />
-                    <path d="M130 278 L176 304 L184 360" className="nm-hit" onPointerDown={(e) => handleHit('legR', e)} />
-                  </g>
-                </>
-              ) : isBow ? (
+              {isBow ? (
                 <>
                   <g key={hitKey('legL')} className={`nm-part nm-leg-l ${hitClass('legL')}`}>
                     <path d="M74 308 L58 358 L98 360" className="nm-stroke" />
@@ -563,14 +587,14 @@ export default function NonStickman({ interactive = true }) {
               ) : (
                 <>
                   <g key={hitKey('legL')} className={`nm-part nm-leg-l ${hitClass('legL')}`}>
-                    <line x1="130" y1="262" x2={isHandstand ? '102' : '92'} y2="360" className="nm-stroke" />
-                    <ellipse cx={isHandstand ? '98' : '88'} cy="364" rx="13" ry="7" className="nm-shoe" />
-                    <line x1="130" y1="262" x2={isHandstand ? '102' : '92'} y2="360" className="nm-hit" onPointerDown={(e) => handleHit('legL', e)} />
+                    <line x1="130" y1="262" x2={isClingy ? '104' : '92'} y2="360" className="nm-stroke" />
+                    <ellipse cx={isClingy ? '100' : '88'} cy="364" rx="13" ry="7" className="nm-shoe" />
+                    <line x1="130" y1="262" x2={isClingy ? '104' : '92'} y2="360" className="nm-hit" onPointerDown={(e) => handleHit('legL', e)} />
                   </g>
                   <g key={hitKey('legR')} className={`nm-part nm-leg-r ${hitClass('legR')}`}>
-                    <line x1="130" y1="262" x2={isHandstand ? '158' : '168'} y2="360" className="nm-stroke" />
-                    <ellipse cx={isHandstand ? '162' : '172'} cy="364" rx="13" ry="7" className="nm-shoe" />
-                    <line x1="130" y1="262" x2={isHandstand ? '158' : '168'} y2="360" className="nm-hit" onPointerDown={(e) => handleHit('legR', e)} />
+                    <line x1="130" y1="262" x2={isClingy ? '156' : '168'} y2="360" className="nm-stroke" />
+                    <ellipse cx={isClingy ? '160' : '172'} cy="364" rx="13" ry="7" className="nm-shoe" />
+                    <line x1="130" y1="262" x2={isClingy ? '156' : '168'} y2="360" className="nm-hit" onPointerDown={(e) => handleHit('legR', e)} />
                   </g>
                 </>
               )}
@@ -584,17 +608,17 @@ export default function NonStickman({ interactive = true }) {
                   </>
                 ) : (
                   <>
-                    <line x1="130" y1={isCrab ? 178 : 146} x2="130" y2={isCrab ? 278 : isZen ? 250 : 262} className="nm-stroke" />
+                    <line x1="130" y1="146" x2="130" y2="262" className="nm-stroke" />
                     <path
                       d="M122 196 q8 -10 16 0 q-8 12 -16 0 z"
                       className="nm-chest-heart"
-                      transform={isCrab ? 'translate(0 28)' : 'translate(0 4)'}
+                      transform="translate(0 4)"
                     />
                     <line
                       x1="130"
-                      y1={isCrab ? 178 : 146}
+                      y1="146"
                       x2="130"
-                      y2={isCrab ? 278 : isZen ? 250 : 262}
+                      y2="262"
                       className="nm-hit nm-hit--wide"
                       onPointerDown={(e) => handleHit('body', e)}
                     />
@@ -603,56 +627,46 @@ export default function NonStickman({ interactive = true }) {
               </g>
 
               {/* Arms */}
-              {isDisco ? (
+              {isHold ? (
+                // Wide open arms reaching out for a tight hug
                 <>
                   <g key={hitKey('armL')} className={`nm-part nm-arm-l ${hitClass('armL')}`}>
-                    <path d="M130 176 L88 212 L120 232" className="nm-stroke" />
-                    <circle cx="122" cy="233" r="8" className="nm-hand" />
-                    <path d="M130 176 L88 212 L120 232" className="nm-hit" onPointerDown={(e) => handleHit('armL', e)} />
+                    <path d="M130 176 Q84 166 56 196" className="nm-stroke" />
+                    <circle cx="53" cy="199" r="9" className="nm-hand" />
+                    <path d="M130 176 Q84 166 56 196" className="nm-hit" onPointerDown={(e) => handleHit('armL', e)} />
                   </g>
                   <g key={hitKey('armR')} className={`nm-part nm-arm-r ${hitClass('armR')}`}>
-                    <line x1="130" y1="176" x2="196" y2="92" className="nm-stroke" />
-                    <circle cx="199" cy="88" r="9" className="nm-hand" />
-                    <line x1="130" y1="176" x2="196" y2="92" className="nm-hit" onPointerDown={(e) => handleHit('armR', e)} />
+                    <path d="M130 176 Q176 166 204 196" className="nm-stroke" />
+                    <circle cx="207" cy="199" r="9" className="nm-hand" />
+                    <path d="M130 176 Q176 166 204 196" className="nm-hit" onPointerDown={(e) => handleHit('armR', e)} />
                   </g>
                 </>
-              ) : isSpin ? (
+              ) : isClingy ? (
+                // Shy clasped hands near chin begging for affection
                 <>
                   <g key={hitKey('armL')} className={`nm-part nm-arm-l ${hitClass('armL')}`}>
-                    <line x1="130" y1="176" x2="36" y2="176" className="nm-stroke" />
-                    <circle cx="32" cy="176" r="8" className="nm-hand" />
-                    <line x1="130" y1="176" x2="36" y2="176" className="nm-hit" onPointerDown={(e) => handleHit('armL', e)} />
+                    <path d="M130 176 Q92 186 114 154" className="nm-stroke" />
+                    <circle cx="116" cy="152" r="8" className="nm-hand" />
+                    <path d="M130 176 Q92 186 114 154" className="nm-hit" onPointerDown={(e) => handleHit('armL', e)} />
                   </g>
                   <g key={hitKey('armR')} className={`nm-part nm-arm-r ${hitClass('armR')}`}>
-                    <line x1="130" y1="176" x2="224" y2="176" className="nm-stroke" />
-                    <circle cx="228" cy="176" r="8" className="nm-hand" />
-                    <line x1="130" y1="176" x2="224" y2="176" className="nm-hit" onPointerDown={(e) => handleHit('armR', e)} />
+                    <path d="M130 176 Q168 186 146 154" className="nm-stroke" />
+                    <circle cx="144" cy="152" r="8" className="nm-hand" />
+                    <path d="M130 176 Q168 186 146 154" className="nm-hit" onPointerDown={(e) => handleHit('armR', e)} />
                   </g>
                 </>
-              ) : isCrab ? (
+              ) : isCaress || isKiss ? (
+                // Soft blushing pose — hands shyly up near cheeks / heart
                 <>
                   <g key={hitKey('armL')} className={`nm-part nm-arm-l ${hitClass('armL')}`}>
-                    <path d="M130 202 L78 184 L68 136" className="nm-stroke" />
-                    <path d="M56 126 Q68 110 74 134 Q82 114 84 134" className="nm-claw" />
-                    <path d="M130 202 L78 184 L68 136" className="nm-hit" onPointerDown={(e) => handleHit('armL', e)} />
+                    <path d="M130 176 Q88 184 98 134" className="nm-stroke" />
+                    <circle cx="99" cy="131" r="8" className="nm-hand" />
+                    <path d="M130 176 Q88 184 98 134" className="nm-hit" onPointerDown={(e) => handleHit('armL', e)} />
                   </g>
                   <g key={hitKey('armR')} className={`nm-part nm-arm-r ${hitClass('armR')}`}>
-                    <path d="M130 202 L182 184 L192 136" className="nm-stroke" />
-                    <path d="M204 126 Q192 110 186 134 Q178 114 176 134" className="nm-claw" />
-                    <path d="M130 202 L182 184 L192 136" className="nm-hit" onPointerDown={(e) => handleHit('armR', e)} />
-                  </g>
-                </>
-              ) : isZen ? (
-                <>
-                  <g key={hitKey('armL')} className={`nm-part nm-arm-l ${hitClass('armL')}`}>
-                    <path d="M130 170 L88 214 L92 254" className="nm-stroke" />
-                    <circle cx="92" cy="256" r="7.5" className="nm-hand" />
-                    <path d="M130 170 L88 214 L92 254" className="nm-hit" onPointerDown={(e) => handleHit('armL', e)} />
-                  </g>
-                  <g key={hitKey('armR')} className={`nm-part nm-arm-r ${hitClass('armR')}`}>
-                    <path d="M130 170 L172 214 L168 254" className="nm-stroke" />
-                    <circle cx="168" cy="256" r="7.5" className="nm-hand" />
-                    <path d="M130 170 L172 214 L168 254" className="nm-hit" onPointerDown={(e) => handleHit('armR', e)} />
+                    <path d="M130 176 Q172 184 162 134" className="nm-stroke" />
+                    <circle cx="161" cy="131" r="8" className="nm-hand" />
+                    <path d="M130 176 Q172 184 162 134" className="nm-hit" onPointerDown={(e) => handleHit('armR', e)} />
                   </g>
                 </>
               ) : isBow ? (
@@ -669,14 +683,14 @@ export default function NonStickman({ interactive = true }) {
               ) : (
                 <>
                   <g key={hitKey('armL')} className={`nm-part nm-arm-l ${hitClass('armL')}`}>
-                    <line x1="130" y1="176" x2={isHandstand ? '92' : '78'} y2={isHandstand ? '118' : '236'} className="nm-stroke" />
-                    <circle cx={isHandstand ? '90' : '75'} cy={isHandstand ? '114' : '239'} r="8" className="nm-hand" />
-                    <line x1="130" y1="176" x2={isHandstand ? '92' : '78'} y2={isHandstand ? '118' : '236'} className="nm-hit" onPointerDown={(e) => handleHit('armL', e)} />
+                    <line x1="130" y1="176" x2="78" y2="236" className="nm-stroke" />
+                    <circle cx="75" cy="239" r="8" className="nm-hand" />
+                    <line x1="130" y1="176" x2="78" y2="236" className="nm-hit" onPointerDown={(e) => handleHit('armL', e)} />
                   </g>
                   <g key={hitKey('armR')} className={`nm-part nm-arm-r ${hitClass('armR')}`}>
-                    <line x1="130" y1="176" x2={isHandstand ? '168' : '182'} y2={isHandstand ? '118' : '236'} className="nm-stroke" />
-                    <circle cx={isHandstand ? '170' : '185'} cy={isHandstand ? '114' : '239'} r="8" className="nm-hand" />
-                    <line x1="130" y1="176" x2={isHandstand ? '168' : '182'} y2={isHandstand ? '118' : '236'} className="nm-hit" onPointerDown={(e) => handleHit('armR', e)} />
+                    <line x1="130" y1="176" x2="182" y2="236" className="nm-stroke" />
+                    <circle cx="185" cy="239" r="8" className="nm-hand" />
+                    <line x1="130" y1="176" x2="182" y2="236" className="nm-hit" onPointerDown={(e) => handleHit('armR', e)} />
                   </g>
                 </>
               )}
@@ -689,9 +703,23 @@ export default function NonStickman({ interactive = true }) {
               >
                 <circle cx="130" cy="100" r={isBow ? 38 : 46} className="nm-head-fill" />
 
-                {/* Blush */}
-                <ellipse cx="102" cy="112" rx="9" ry="5.5" className="nm-blush" style={{ opacity: blushOpacity }} />
-                <ellipse cx="158" cy="112" rx="9" ry="5.5" className="nm-blush" style={{ opacity: blushOpacity }} />
+                {/* Blush (extra rosy when kissed/caressed/clingy!) */}
+                <ellipse
+                  cx="102"
+                  cy="112"
+                  rx={isKiss || isCaress ? 12 : 9}
+                  ry={isKiss || isCaress ? 7 : 5.5}
+                  className="nm-blush"
+                  style={{ opacity: blushOpacity }}
+                />
+                <ellipse
+                  cx="158"
+                  cy="112"
+                  rx={isKiss || isCaress ? 12 : 9}
+                  ry={isKiss || isCaress ? 7 : 5.5}
+                  className="nm-blush"
+                  style={{ opacity: blushOpacity }}
+                />
 
                 {/* Eyes */}
                 {face === 'ouch' && (
@@ -700,39 +728,33 @@ export default function NonStickman({ interactive = true }) {
                     <path d="M154 88 L142 95 L154 102" />
                   </g>
                 )}
-                {face !== 'ouch' && isSpin && (
-                  <g className="nm-face-line">
-                    <circle cx="113" cy="95" r="7" />
-                    <circle cx="113" cy="95" r="2.5" />
-                    <circle cx="147" cy="95" r="7" />
-                    <circle cx="147" cy="95" r="2.5" />
+                {showHeartEyes && (
+                  <g className="nm-eyes-love">
+                    <path d="M114 101 l-7 -7 a4.2 4.2 0 0 1 7 -4.5 a4.2 4.2 0 0 1 7 4.5 z" />
+                    <path d="M146 101 l-7 -7 a4.2 4.2 0 0 1 7 -4.5 a4.2 4.2 0 0 1 7 4.5 z" />
                   </g>
                 )}
-                {face !== 'ouch' && !isSpin && (isZen || isBow || (face === 'happy' && !isMaxLove)) && (
+                {showBlissEyes && (
                   <g className="nm-face-line">
                     <path d="M106 98 Q113 87 120 98" />
                     <path d="M140 98 Q147 87 154 98" />
                   </g>
                 )}
-                {face !== 'ouch' && !isSpin && !isZen && !isBow && !isMaxLove && face === 'idle' && (
+                {face !== 'ouch' && !showHeartEyes && !showBlissEyes && (
                   <g className="nm-eyes-idle">
-                    <circle cx="114" cy="95" r="5" />
-                    <circle cx="146" cy="95" r="5" />
-                    <circle cx="116" cy="93" r="1.6" className="nm-eye-shine" />
-                    <circle cx="148" cy="93" r="1.6" className="nm-eye-shine" />
-                  </g>
-                )}
-                {isMaxLove && face !== 'ouch' && !isSpin && !isZen && !isBow && (
-                  <g className="nm-eyes-love">
-                    <path d="M114 101 l-7 -7 a4.2 4.2 0 0 1 7 -4.5 a4.2 4.2 0 0 1 7 4.5 z" />
-                    <path d="M146 101 l-7 -7 a4.2 4.2 0 0 1 7 -4.5 a4.2 4.2 0 0 1 7 4.5 z" />
+                    <circle cx="114" cy="95" r={isClingy ? 6.5 : 5} />
+                    <circle cx="146" cy="95" r={isClingy ? 6.5 : 5} />
+                    <circle cx="116" cy="92.5" r={isClingy ? 2.4 : 1.6} className="nm-eye-shine" />
+                    <circle cx="148" cy="92.5" r={isClingy ? 2.4 : 1.6} className="nm-eye-shine" />
                   </g>
                 )}
 
                 {/* Mouth */}
                 {face === 'ouch' ? (
                   <path d="M119 118 q3.5 -5 7 0 q3.5 5 7 0 q3.5 -5 7 0" className="nm-face-line nm-mouth" />
-                ) : face === 'happy' || levelIdx >= 3 ? (
+                ) : isKiss ? (
+                  <path d="M124 114 q3 -3 6 0 q3 -3 6 0 q-3 6 -6 6 q-3 0 -6 -6 z" className="nm-mouth-open" />
+                ) : face === 'happy' || isHold || isCaress || levelIdx >= 3 ? (
                   <path d="M117 112 Q130 132 143 112 Z" className="nm-mouth-open" />
                 ) : (
                   <path d="M121 115 Q130 122 139 115" className="nm-face-line nm-mouth" />
@@ -743,6 +765,23 @@ export default function NonStickman({ interactive = true }) {
             </g>
           </svg>
         </div>
+
+        {/* Fading Kiss Marks on Stage */}
+        <AnimatePresence>
+          {kissMarks.map((k) => (
+            <motion.span
+              key={k.id}
+              className="nm-kiss-mark"
+              style={{ left: k.x, top: k.y }}
+              initial={{ scale: 0.3, opacity: 0, rotate: k.rot }}
+              animate={{ scale: 1.15, opacity: 0.92, rotate: k.rot }}
+              exit={{ scale: 0.85, opacity: 0 }}
+              transition={{ duration: 0.25 }}
+            >
+              💋
+            </motion.span>
+          ))}
+        </AnimatePresence>
 
         {/* Particles */}
         {particles.map((p) =>
@@ -793,7 +832,7 @@ export default function NonStickman({ interactive = true }) {
       </div>
 
       <p className="nm-hint">
-        👆 แตะ ตบ ทุบ ตี ตรงไหนของ Non ก็ได้ · สะสม ⭐ ไปซื้ออัปเกรด &amp; ท่าแปลกๆ ในร้านค้า!
+        👆 แตะตรงไหนของ Non ก็ได้ · สะสม ⭐ ไปปลดล็อกโหมด ลูบไล้ · จูบ · จับ · อ้อน ในร้านค้า!
       </p>
 
       {/* ─── Pastel Pink Shop Modal ─────────────────────────────────────── */}
@@ -820,7 +859,7 @@ export default function NonStickman({ interactive = true }) {
               <div className="nm-shop-head">
                 <div>
                   <h2 className="nm-shop-title">🛍️ ร้านค้าของ Non</h2>
-                  <p className="nm-shop-sub">ใช้เหรียญหัวใจอัปเลเวลการกด &amp; ปลดล็อกท่าแปลกๆ</p>
+                  <p className="nm-shop-sub">อัปเกรดเลเวลการกด &amp; ปลดล็อกโหมดสกินชิพสุดหวาน</p>
                 </div>
                 <div className="nm-shop-head-right">
                   <span className="nm-shop-wallet">⭐ {coins}</span>
@@ -852,14 +891,13 @@ export default function NonStickman({ interactive = true }) {
                   className={`nm-shop-tab ${shopTab === 'poses' ? 'is-active' : ''}`}
                   onClick={() => setShopTab('poses')}
                 >
-                  🤪 ท่าแปลกๆ ({ownedPoses.length - 1}/{POSES.length - 1})
+                  💋 โหมดอ้อน &amp; สกินชิพ ({ownedPoses.length - 1}/{POSES.length - 1})
                 </button>
               </div>
 
               <div className="nm-shop-body">
                 {shopTab === 'upgrades' ? (
                   <div className="nm-shop-list">
-                    {/* 1. Tap Power */}
                     <div className="nm-shop-item">
                       <div className="nm-shop-ico">👋</div>
                       <div className="nm-shop-info">
@@ -880,7 +918,6 @@ export default function NonStickman({ interactive = true }) {
                       </button>
                     </div>
 
-                    {/* 2. Super Crit */}
                     <div className="nm-shop-item">
                       <div className="nm-shop-ico">💥</div>
                       <div className="nm-shop-info">
@@ -888,7 +925,7 @@ export default function NonStickman({ interactive = true }) {
                           คริติคอลใจละลาย <span className="nm-shop-lv">Lv.{critLevel}/{CRIT_MAX}</span>
                         </div>
                         <div className="nm-shop-desc">
-                          โอกาสตบติด x3! (ตอนนี้ {Math.round(getCritChance(critLevel) * 100)}%)
+                          โอกาสติด x3! (ตอนนี้ {Math.round(getCritChance(critLevel) * 100)}%)
                         </div>
                       </div>
                       <button
@@ -901,7 +938,6 @@ export default function NonStickman({ interactive = true }) {
                       </button>
                     </div>
 
-                    {/* 3. Auto-Pat */}
                     <div className="nm-shop-item">
                       <div className="nm-shop-ico">👻</div>
                       <div className="nm-shop-info">
@@ -909,7 +945,7 @@ export default function NonStickman({ interactive = true }) {
                           มือตบออโต้ <span className="nm-shop-lv">Lv.{autoPatLevel}/{AUTOPAT_MAX}</span>
                         </div>
                         <div className="nm-shop-desc">
-                          ตบ Non ให้อัตโนมัติเรื่อยๆ (+{autoPatLevel * 2} ต่อรอบ)
+                          แตะ Non ให้อัตโนมัติเรื่อยๆ (+{autoPatLevel * 2} ต่อรอบ)
                         </div>
                       </div>
                       <button
@@ -943,7 +979,7 @@ export default function NonStickman({ interactive = true }) {
                             disabled={!owned && coins < pose.cost}
                             onClick={() => handlePoseAction(pose)}
                           >
-                            {equipped ? 'กำลังใช้ 💖' : owned ? 'ใช้ท่านี้' : `⭐ ${pose.cost}`}
+                            {equipped ? 'กำลังใช้ 💖' : owned ? 'ใช้โหมดนี้' : `⭐ ${pose.cost}`}
                           </button>
                         </div>
                       );

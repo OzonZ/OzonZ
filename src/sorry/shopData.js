@@ -1,21 +1,18 @@
-// Shop upgrades & funny poses catalog for Non the stickman
+// Shop upgrades & flirty/romantic interaction modes for Non the stickman
 
 export const TAP_POWER_MAX = 10;
 export const CRIT_MAX = 5;
 export const AUTOPAT_MAX = 5;
 
 export function getTapPowerCost(level) {
-  // level starts at 1
   return Math.round(15 * Math.pow(1.55, level - 1));
 }
 
 export function getTapPowerBonus(level) {
-  // Extra love per click beyond base part gain
   return (level - 1) * 2;
 }
 
 export function getCritCost(level) {
-  // level starts at 0
   return Math.round(30 * Math.pow(1.75, level));
 }
 
@@ -25,66 +22,93 @@ export function getCritChance(level) {
 }
 
 export function getAutoPatCost(level) {
-  // level starts at 0
   return Math.round(40 * Math.pow(1.8, level));
 }
 
 export const POSES = [
   {
     id: 'normal',
-    name: 'ยืนปกติ',
-    emoji: '🧍',
+    name: 'ตบเบาๆ',
+    emoji: '👋',
     cost: 0,
-    desc: 'Non ยืนง้อแบบเรียบร้อย',
+    bonusGain: 0,
+    verb: null,
+    desc: 'ตบ ทุบ ตีเบาๆ แบบคลาสสิก',
     lines: [],
   },
   {
-    id: 'handstand',
-    name: 'หกสูง',
-    emoji: '🙃',
-    cost: 25,
-    desc: 'กลับหัวเอาแขนยันพื้น ขาตีอากาศ!',
-    lines: ['เลือดลงหัวแล้ว แต่ยอม 🥺', 'โลกกลับหัวเลยย 🙃', 'ตีขาหน่อย จั๊กจี้!'],
+    id: 'caress',
+    name: 'ลูบไล้',
+    emoji: '✨',
+    cost: 20,
+    bonusGain: 2,
+    verb: 'ลูบ~',
+    desc: 'ลูบหัว ลูบแก้ม ลูบตัวเบาๆ จน Non เคลิ้ม (+2 แต้ม)',
+    lines: [
+      'อื้ออ... ลูบอีกหน่อยสิ 😳💗',
+      'มืออุ่นจังเลยย เคลิ้มแล้ว 🫠',
+      'ลูบแบบนี้ใจละลายหมดแล้ว 💕',
+      'อย่าหยุดนะ ชอบมากเลย 🥺✨',
+    ],
   },
   {
-    id: 'disco',
-    name: 'ดิสโก้เฟี้ยว',
-    emoji: '🕺',
-    cost: 45,
-    desc: 'ชี้ฟ้าเต้นยับใต้ลูกบอลดิสโก้!',
-    lines: ['โย่ววว ตีตามจังหวะหน่อย 🕺', 'ดิสโก้ง้อแฟน ✨', 'อู้ววว ฟีลกู๊ดดด 🪩'],
+    id: 'kiss',
+    name: 'จูบ',
+    emoji: '💋',
+    cost: 35,
+    bonusGain: 4,
+    verb: 'จุ๊บ! 💋',
+    desc: 'ฝากรอยจูบสีชมพูไว้บนตัว Non จนหน้าแดงแจ๋ (+4 แต้ม)',
+    lines: [
+      'จุ๊บ!! เขินจนตัวจะแตกแล้ว 😳💋',
+      'อ๊ากก จูบอีกทีได้มั้ย 🥺💘',
+      'หน้าแดงหมดแล้วนะ รู้มั้ย 🙈💕',
+      'หายโกรธแล้วใช่มั้ย จุ๊บๆ 😘',
+    ],
   },
   {
-    id: 'zen',
-    name: 'ลอยตัวเข้าฌาน',
-    emoji: '🧘',
-    cost: 75,
-    desc: 'ขัดสมาธิลอยกลางอากาศแบบสงบนิ่ง',
-    lines: ['โอม... ขอโทษนะ 🧘', 'ลอยแล้ววว ตีเบาๆ น้า ✨', 'จิตสงบแต่ใจละลาย 💗'],
+    id: 'hold',
+    name: 'จับ',
+    emoji: '🤗',
+    cost: 50,
+    bonusGain: 5,
+    verb: 'กอดแน่น~',
+    desc: 'จับแน่นๆ อ้าแขนรอให้กอด ไม่ยอมปล่อย (+5 แต้ม)',
+    lines: [
+      'จับไว้แน่นๆ นะ ไม่ให้หนีแล้ว 💘',
+      'จับตรงไหนก็ยอมหมดเลย 😳💗',
+      'ขอมือหน่อย จะไม่ปล่อยแล้วนะ 🤝',
+      'อุ่นจังเลย ขออยู่ใกล้ๆ นะ 🥰',
+    ],
   },
   {
-    id: 'spin',
-    name: 'ติ้วๆ พัดลม',
-    emoji: '🌪️',
-    cost: 110,
-    desc: 'กางแขนหมุนติ้วเป็นเฮลิคอปเตอร์!',
-    lines: ['วี้ววววว เวียนหัววว 🌪️', 'บินไปง้อแล้วค้าบบ 🚁', 'หมุนจนตาลายแต่ชอบ 💫'],
-  },
-  {
-    id: 'crab',
-    name: 'ปูไต่ข้าง',
-    emoji: '🦀',
-    cost: 150,
-    desc: 'ย่อตัวยกก้ามเดินสไลด์ข้างแบบปู!',
-    lines: ['กิ๊บๆ ปูไต่มาง้อแล้ว 🦀', 'หนีบใจเธอไว้เลย 💘', 'เดินข้างๆ ไปง้อนะ 🤭'],
+    id: 'clingy',
+    name: 'อ้อน',
+    emoji: '🥺',
+    cost: 70,
+    bonusGain: 6,
+    verb: 'อ้อน~ 💗',
+    desc: 'Non เอียงคอตาแป๋ว อ้อนงอแงขอกอดสุดใจ (+6 แต้ม)',
+    lines: [
+      'อ้อนนน~ หายโกรธเถอะนะ 🥺💗',
+      'อยู่ใกล้ๆ หน่อยสิ คิดถึงจะแย่แล้ว 🫠',
+      'ตามใจทุกอย่างเลย ขอแค่อ้อนได้มั้ย 💕',
+      'สนใจ Non หน่อยน้าาา 😘✨',
+    ],
   },
   {
     id: 'bow',
-    name: 'กราบง้อสุดใจ',
+    name: 'กราบง้อ',
     emoji: '🙇',
-    cost: 200,
-    desc: 'คุกเข่าก้มกราบแบบเต็มระบบ!',
-    lines: ['ขอโทษคร้าบบบ ยกโทษให้เถอะ 🙇', 'กราบงามๆ 3 ที 😭💗', 'ยอมทุกอย่างแล้วค้าบ 🥺'],
+    cost: 100,
+    bonusGain: 7,
+    verb: 'กราบ!',
+    desc: 'คุกเข่าก้มกราบง้อแบบเต็มระบบ (+7 แต้ม)',
+    lines: [
+      'ขอโทษคร้าบบบ ยกโทษให้เถอะ 🙇',
+      'กราบงามๆ 3 ที 😭💗',
+      'ยอมทุกอย่างแล้วค้าบ 🥺',
+    ],
   },
 ];
 

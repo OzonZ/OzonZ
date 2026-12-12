@@ -850,14 +850,43 @@ body {
   text-shadow: 0 2px 0 #fff, 0 0 18px rgba(255, 95, 162, 0.75);
 }
 
-/* ─── Funny Pose Animations & Props ───────────────────────────────── */
+/* ─── Flirty / Romantic Mode Cursors, Kiss Marks & Animations ─────── */
 
-.nm-claw {
-  stroke: var(--sr-hot);
-  stroke-width: 5.5;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  fill: none;
+.nm-stage.is-live.nm-cursor-caress {
+  cursor: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='44' height='44'><text x='4' y='34' font-size='30'>%E2%9C%A8</text></svg>") 20 20, pointer;
+}
+
+.nm-stage.is-live.nm-cursor-kiss {
+  cursor: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='44' height='44'><text x='4' y='34' font-size='30'>%F0%9F%92%8B</text></svg>") 20 20, pointer;
+}
+
+.nm-stage.is-live.nm-cursor-hold {
+  cursor: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='44' height='44'><text x='4' y='34' font-size='30'>%F0%9F%A4%97</text></svg>") 20 20, pointer;
+}
+
+.nm-stage.is-live.nm-cursor-clingy {
+  cursor: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='44' height='44'><text x='4' y='34' font-size='30'>%F0%9F%92%97</text></svg>") 20 20, pointer;
+}
+
+.nm-kiss-mark {
+  position: absolute;
+  z-index: 3;
+  font-size: 28px;
+  translate: -50% -50%;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 10px rgba(255, 95, 162, 0.45));
+}
+
+.nm-love-aura {
+  transform-box: view-box;
+  transform-origin: 130px 185px;
+  animation: nmAuraSpin 8s linear infinite;
+}
+
+@keyframes nmAuraSpin {
+  0% { transform: rotate(0deg) scale(0.98); }
+  50% { transform: rotate(180deg) scale(1.04); }
+  100% { transform: rotate(360deg) scale(0.98); }
 }
 
 .nm-pose-rig {
@@ -865,76 +894,40 @@ body {
   transform-origin: 130px 215px;
 }
 
-.nm-pose-rig--handstand {
-  animation: nmPoseHandstand 1.8s ease-in-out infinite;
+.nm-pose-rig--caress {
+  animation: nmPoseCaress 2.2s ease-in-out infinite;
 }
 
-@keyframes nmPoseHandstand {
-  0%, 100% { transform: rotate(180deg) translateY(0); }
-  50% { transform: rotate(184deg) translateY(-6px); }
+@keyframes nmPoseCaress {
+  0%, 100% { transform: rotate(-3deg) translateY(0); }
+  50% { transform: rotate(3deg) translateY(-4px); }
 }
 
-.nm-pose-rig--disco {
-  animation: nmPoseDisco 0.75s ease-in-out infinite;
+.nm-pose-rig--kiss {
+  animation: nmPoseKiss 1.5s ease-in-out infinite;
 }
 
-@keyframes nmPoseDisco {
+@keyframes nmPoseKiss {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-6px) scale(1.02); }
+}
+
+.nm-pose-rig--hold {
+  animation: nmPoseHold 1.8s ease-in-out infinite;
+}
+
+@keyframes nmPoseHold {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.045, 0.98); }
+}
+
+.nm-pose-rig--clingy {
+  animation: nmPoseClingy 1.35s ease-in-out infinite;
+}
+
+@keyframes nmPoseClingy {
   0%, 100% { transform: rotate(-6deg) translateY(0); }
-  50% { transform: rotate(6deg) translateY(-9px); }
-}
-
-.nm-prop-disco {
-  transform-box: fill-box;
-  transform-origin: top center;
-  animation: nmDiscoSwing 2.2s ease-in-out infinite;
-}
-
-@keyframes nmDiscoSwing {
-  0%, 100% { transform: rotate(-8deg); }
-  50% { transform: rotate(8deg); }
-}
-
-.nm-pose-rig--zen {
-  animation: nmPoseZen 2.6s ease-in-out infinite;
-}
-
-@keyframes nmPoseZen {
-  0%, 100% { transform: translateY(-16px); }
-  50% { transform: translateY(-34px); }
-}
-
-.nm-prop-zen {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: nmZenRing 2.6s ease-in-out infinite;
-}
-
-@keyframes nmZenRing {
-  0%, 100% { transform: scale(0.95); opacity: 0.6; }
-  50% { transform: scale(1.1); opacity: 1; }
-}
-
-.nm-pose-rig--spin {
-  animation: nmPoseSpin 0.85s linear infinite;
-}
-
-@keyframes nmPoseSpin {
-  0% { transform: scaleX(1) translateY(0); }
-  25% { transform: scaleX(0.18) translateY(-8px); }
-  50% { transform: scaleX(-1) translateY(0); }
-  75% { transform: scaleX(0.18) translateY(-8px); }
-  100% { transform: scaleX(1) translateY(0); }
-}
-
-.nm-pose-rig--crab {
-  animation: nmPoseCrab 0.9s ease-in-out infinite;
-}
-
-@keyframes nmPoseCrab {
-  0%, 100% { transform: translateX(-20px) translateY(0); }
-  25% { transform: translateX(0) translateY(-10px); }
-  50% { transform: translateX(20px) translateY(0); }
-  75% { transform: translateX(0) translateY(-10px); }
+  50% { transform: rotate(6deg) translateY(-5px); }
 }
 
 .nm-pose-rig--bow {

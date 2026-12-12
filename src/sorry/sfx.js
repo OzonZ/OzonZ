@@ -110,6 +110,27 @@ export function sfxCrit() {
   tone({ type: 'sine', from: 1046.5, to: 1760, start: 0.07, dur: 0.2, gain: 0.16, curve: 'lin' });
 }
 
+// Caress: warm velvety glide + gentle shimmer
+export function sfxCaress() {
+  const p = rand(0.95, 1.08);
+  tone({ type: 'sine', from: 360 * p, to: 540 * p, start: 0, dur: 0.26, gain: 0.16, curve: 'lin' });
+  tone({ type: 'triangle', from: 720 * p, to: 960 * p, start: 0.08, dur: 0.22, gain: 0.08, curve: 'lin' });
+}
+
+// Kiss: cute "mwah" pop + sparkly chime
+export function sfxKiss() {
+  const p = rand(0.94, 1.1);
+  noise({ dur: 0.045, gain: 0.16, freq: 3800, q: 2.2 });
+  tone({ type: 'sine', from: 520 * p, to: 1240 * p, start: 0.01, dur: 0.11, gain: 0.26, curve: 'exp' });
+  tone({ type: 'sine', from: 1240 * p, to: 880 * p, start: 0.11, dur: 0.12, gain: 0.14, curve: 'exp' });
+}
+
+// Hold: warm double heartbeat squeeze
+export function sfxHold() {
+  tone({ type: 'sine', from: 170, to: 95, start: 0, dur: 0.16, gain: 0.3, curve: 'exp' });
+  tone({ type: 'sine', from: 210, to: 110, start: 0.13, dur: 0.18, gain: 0.22, curve: 'exp' });
+}
+
 export function unlockAudio() {
   getCtx();
 }
