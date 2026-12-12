@@ -97,6 +97,19 @@ export function sfxLevelUp() {
   });
 }
 
+// Shop purchase kaching chime
+export function sfxBuy() {
+  tone({ type: 'triangle', from: 784, to: 1046.5, start: 0, dur: 0.1, gain: 0.2, curve: 'lin' });
+  tone({ type: 'sine', from: 1318.5, to: 1568, start: 0.08, dur: 0.22, gain: 0.18, curve: 'lin' });
+}
+
+// Super critical hit sparkly pop
+export function sfxCrit() {
+  noise({ dur: 0.05, gain: 0.24, freq: 3400, q: 0.9 });
+  tone({ type: 'triangle', from: 660, to: 1320, start: 0, dur: 0.14, gain: 0.26, curve: 'exp' });
+  tone({ type: 'sine', from: 1046.5, to: 1760, start: 0.07, dur: 0.2, gain: 0.16, curve: 'lin' });
+}
+
 export function unlockAudio() {
   getCtx();
 }
