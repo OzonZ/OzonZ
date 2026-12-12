@@ -21,6 +21,7 @@ export default defineConfig({
         main: fileURLToPath(new URL('./index.html', import.meta.url)),
         page2: fileURLToPath(new URL('./page2.html', import.meta.url)),
         admin: fileURLToPath(new URL('./admin.html', import.meta.url)),
+        sorry: fileURLToPath(new URL('./sorry.html', import.meta.url)),
       },
     },
   },
