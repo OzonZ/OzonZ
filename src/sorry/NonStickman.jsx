@@ -3,9 +3,11 @@ import { AnimatePresence, motion, useAnimate } from 'framer-motion';
 import {
   AUTOPAT_MAX,
   CRIT_MAX,
+  MAX_AFFECTION_LEVEL,
   POSES,
   POSE_BY_ID,
   TAP_POWER_MAX,
+  getAffectionLevelInfo,
   getAutoPatCost,
   getCritChance,
   getCritCost,
@@ -29,16 +31,6 @@ import {
 const LEGACY_KEY = 'ozonz_non_affection_v1';
 const STATE_KEY = 'ozonz_non_shop_v1';
 
-const LEVELS = [
-  { min: 0, label: 'เฉยๆ', emoji: '😐' },
-  { min: 15, label: 'เริ่มใจอ่อน', emoji: '🙂' },
-  { min: 45, label: 'ชอบนะ', emoji: '😊' },
-  { min: 100, label: 'ชอบมากๆ', emoji: '🥰' },
-  { min: 200, label: 'หลงรักเลย', emoji: '😍' },
-  { min: 350, label: 'รักหมดใจ', emoji: '💘' },
-  { min: 600, label: 'คลั่งรักสุดๆ', emoji: '💝' },
-];
-
 const PARTS = {
   head: { gain: 4, sfx: sfxHead, verb: 'โป๊ก!', lines: ['อุ๊ย หัวน้า 🥺', 'hehe ตีอีกก็ได้', 'มึนเลย แต่ชอบ 💫', 'โป๊กกก 🤭'] },
   body: { gain: 3, sfx: sfxBody, verb: 'ปุ้ก!', lines: ['อึ๊ก! แต่ชอบ 😳', 'ตบเบาๆ ดีจัง', 'ฮึบ! ไม่เจ็บหรอก 💪', 'อุ่นๆ 🥰'] },
@@ -49,14 +41,6 @@ const PARTS = {
 };
 
 const LOVE_LINES = ['ชอบที่สุดเลย 💖', 'ไม่โกรธแล้วนะ? 🥺', 'อีกๆ 🥰', 'ขอโทษนะ รักนะ 💗'];
-
-function getLevelIndex(score) {
-  let idx = 0;
-  LEVELS.forEach((lv, i) => {
-    if (score >= lv.min) idx = i;
-  });
-  return idx;
-}
 
 function pick(arr) {
   return arr[Math.floor(Math.random() * arr.length)];
@@ -123,13 +107,9 @@ export default function NonStickman({ interactive = true }) {
   const { score, coins, tapLevel, critLevel, autoPatLevel, ownedPoses, activePose } = game;
   const poseMeta = POSE_BY_ID[activePose] || POSES[0];
 
-  const levelIdx = getLevelIndex(score);
-  const level = LEVELS[levelIdx];
-  const nextLevel = LEVELS[levelIdx + 1];
-  const progress = nextLevel
-    ? ((score - level.min) / (nextLevel.min - level.min)) * 100
-    : 100;
-  const isMaxLove = !nextLevel;
+  const levelInfo = getAffectionLevelInfo(score);
+  const progress = levelInfo.progress;
+  const isMaxLove = levelInfo.isMax;
 
   // Persist game state
   useEffect(() => {
@@ -210,10 +190,10 @@ export default function NonStickman({ interactive = true }) {
       const autoGain = autoPatLevel * 2;
       setGame((prev) => {
         const nextScore = prev.score + autoGain;
-        const prevIdx = getLevelIndex(prev.score);
-        const nextIdx = getLevelIndex(nextScore);
-        if (nextIdx > prevIdx) {
-          setToast({ id: ++uid, text: `${LEVELS[nextIdx].emoji} Non ${LEVELS[nextIdx].label}!` });
+        const prevLv = getAffectionLevelInfo(prev.score);
+        const nextLv = getAffectionLevelInfo(nextScore);
+        if (nextLv.level > prevLv.level) {
+          setToast({ id: ++uid, text: `Lv.${nextLv.level} ${nextLv.emoji} Non ${nextLv.label}!` });
         }
         return { ...prev, score: nextScore, coins: prev.coins + autoGain };
       });
@@ -317,11 +297,11 @@ export default function NonStickman({ interactive = true }) {
       // Affection + Coins + level up
       setGame((prev) => {
         const nextScore = prev.score + gain;
-        const prevIdx = getLevelIndex(prev.score);
-        const nextIdx = getLevelIndex(nextScore);
-        if (nextIdx > prevIdx) {
+        const prevLv = getAffectionLevelInfo(prev.score);
+        const nextLv = getAffectionLevelInfo(nextScore);
+        if (nextLv.level > prevLv.level) {
           setTimeout(() => sfxLevelUp(), 260);
-          setToast({ id: ++uid, text: `${LEVELS[nextIdx].emoji} Non ${LEVELS[nextIdx].label}!` });
+          setToast({ id: ++uid, text: `Lv.${nextLv.level} ${nextLv.emoji} Non ${nextLv.label}!` });
         }
         return {
           ...prev,
@@ -448,7 +428,7 @@ export default function NonStickman({ interactive = true }) {
   const blushOpacity = Math.min(
     1,
     0.28 +
-      levelIdx * 0.11 +
+      (levelInfo.level / MAX_AFFECTION_LEVEL) * 0.6 +
       (face === 'happy' ? 0.25 : 0) +
       (isKiss || isCaress || isClingy ? 0.35 : 0)
   );
@@ -467,10 +447,10 @@ export default function NonStickman({ interactive = true }) {
         <div className="nm-meter" aria-live="polite">
           <div className="nm-meter-top">
             <span className="nm-meter-title">
-              ค่าความชอบของ Non <span className="nm-lv-pill">Lv.{tapLevel}</span>
+              ค่าความชอบของ Non <span className="nm-lv-pill">Lv.{levelInfo.level}/{MAX_AFFECTION_LEVEL}</span>
             </span>
             <span className="nm-meter-level">
-              {level.emoji} {level.label}
+              {levelInfo.emoji} {levelInfo.label}
             </span>
           </div>
           <div className="nm-bar">
@@ -485,9 +465,9 @@ export default function NonStickman({ interactive = true }) {
           </div>
           <div className="nm-meter-bottom">
             <span>
-              💖 {score} {nextLevel ? `/ ${nextLevel.min}` : '· MAX LOVE'}
+              💖 {score.toLocaleString()} {levelInfo.nextMin ? `/ ${levelInfo.nextMin.toLocaleString()}` : '· MAX LV.100'}
             </span>
-            <span className="nm-coins-chip">⭐ {coins}</span>
+            <span className="nm-coins-chip">⭐ {coins.toLocaleString()}</span>
             {combo >= 3 && <span className="nm-combo">x{combo}!</span>}
             <button type="button" className="nm-reset" onClick={resetLove}>
               เริ่มใหม่
@@ -754,7 +734,7 @@ export default function NonStickman({ interactive = true }) {
                   <path d="M119 118 q3.5 -5 7 0 q3.5 5 7 0 q3.5 -5 7 0" className="nm-face-line nm-mouth" />
                 ) : isKiss ? (
                   <path d="M124 114 q3 -3 6 0 q3 -3 6 0 q-3 6 -6 6 q-3 0 -6 -6 z" className="nm-mouth-open" />
-                ) : face === 'happy' || isHold || isCaress || levelIdx >= 3 ? (
+                ) : face === 'happy' || isHold || isCaress || levelInfo.level >= 30 ? (
                   <path d="M117 112 Q130 132 143 112 Z" className="nm-mouth-open" />
                 ) : (
                   <path d="M121 115 Q130 122 139 115" className="nm-face-line nm-mouth" />
@@ -862,7 +842,7 @@ export default function NonStickman({ interactive = true }) {
                   <p className="nm-shop-sub">อัปเกรดเลเวลการกด &amp; ปลดล็อกโหมดสกินชิพสุดหวาน</p>
                 </div>
                 <div className="nm-shop-head-right">
-                  <span className="nm-shop-wallet">⭐ {coins}</span>
+                  <span className="nm-shop-wallet">⭐ {coins.toLocaleString()}</span>
                   <button
                     type="button"
                     className="nm-shop-close"
@@ -914,7 +894,7 @@ export default function NonStickman({ interactive = true }) {
                         disabled={tapLevel >= TAP_POWER_MAX || coins < tapCost}
                         onClick={buyTapPower}
                       >
-                        {tapLevel >= TAP_POWER_MAX ? 'MAX ✨' : `⭐ ${tapCost}`}
+                        {tapLevel >= TAP_POWER_MAX ? 'MAX ✨' : `⭐ ${tapCost.toLocaleString()}`}
                       </button>
                     </div>
 
@@ -934,7 +914,7 @@ export default function NonStickman({ interactive = true }) {
                         disabled={critLevel >= CRIT_MAX || coins < critCost}
                         onClick={buyCrit}
                       >
-                        {critLevel >= CRIT_MAX ? 'MAX ✨' : `⭐ ${critCost}`}
+                        {critLevel >= CRIT_MAX ? 'MAX ✨' : `⭐ ${critCost.toLocaleString()}`}
                       </button>
                     </div>
 
@@ -954,7 +934,7 @@ export default function NonStickman({ interactive = true }) {
                         disabled={autoPatLevel >= AUTOPAT_MAX || coins < autoCost}
                         onClick={buyAutoPat}
                       >
-                        {autoPatLevel >= AUTOPAT_MAX ? 'MAX ✨' : `⭐ ${autoCost}`}
+                        {autoPatLevel >= AUTOPAT_MAX ? 'MAX ✨' : `⭐ ${autoCost.toLocaleString()}`}
                       </button>
                     </div>
                   </div>

@@ -1,28 +1,83 @@
 // Shop upgrades & flirty/romantic interaction modes for Non the stickman
 
-export const TAP_POWER_MAX = 10;
-export const CRIT_MAX = 5;
-export const AUTOPAT_MAX = 5;
+export const MAX_AFFECTION_LEVEL = 100;
+export const TAP_POWER_MAX = 100;
+export const CRIT_MAX = 10;
+export const AUTOPAT_MAX = 10;
+
+const AFFECTION_TIERS = [
+  { from: 1, label: 'เฉยๆ', emoji: '😐' },
+  { from: 10, label: 'เริ่มใจอ่อน', emoji: '🙂' },
+  { from: 20, label: 'ชอบนะ', emoji: '😊' },
+  { from: 30, label: 'ชอบมากๆ', emoji: '🥰' },
+  { from: 40, label: 'หลงรักเลย', emoji: '😍' },
+  { from: 50, label: 'ติดหนึบ', emoji: '💗' },
+  { from: 60, label: 'หวานเจี๊ยบ', emoji: '💕' },
+  { from: 70, label: 'รักหมดใจ', emoji: '💘' },
+  { from: 80, label: 'คลั่งรักสุดๆ', emoji: '💖' },
+  { from: 90, label: 'โลกทั้งใบให้เธอ', emoji: '💝' },
+  { from: 100, label: 'คู่แท้ตลอดไป', emoji: '👑' },
+];
+
+export function getAffectionThreshold(level) {
+  const lv = Math.max(1, Math.min(MAX_AFFECTION_LEVEL, level));
+  if (lv <= 1) return 0;
+  return Math.round(12 * (lv - 1) + 4.5 * Math.pow(lv - 1, 1.85));
+}
+
+export function getAffectionTier(level) {
+  let tier = AFFECTION_TIERS[0];
+  for (const t of AFFECTION_TIERS) {
+    if (level >= t.from) tier = t;
+  }
+  return tier;
+}
+
+export function getAffectionLevelInfo(score) {
+  let level = 1;
+  for (let lv = 2; lv <= MAX_AFFECTION_LEVEL; lv += 1) {
+    if (score >= getAffectionThreshold(lv)) {
+      level = lv;
+    } else {
+      break;
+    }
+  }
+  const min = getAffectionThreshold(level);
+  const isMax = level >= MAX_AFFECTION_LEVEL;
+  const nextMin = isMax ? null : getAffectionThreshold(level + 1);
+  const progress = isMax ? 100 : Math.min(100, Math.max(0, ((score - min) / (nextMin - min)) * 100));
+  const tier = getAffectionTier(level);
+  return {
+    level,
+    maxLevel: MAX_AFFECTION_LEVEL,
+    label: tier.label,
+    emoji: tier.emoji,
+    min,
+    nextMin,
+    progress,
+    isMax,
+  };
+}
 
 export function getTapPowerCost(level) {
-  return Math.round(15 * Math.pow(1.55, level - 1));
+  return Math.round(15 + (level - 1) * 18 + Math.pow(level - 1, 1.55) * 3.2);
 }
 
 export function getTapPowerBonus(level) {
-  return (level - 1) * 2;
+  return (level - 1) * 2 + Math.floor((level - 1) / 10) * 3;
 }
 
 export function getCritCost(level) {
-  return Math.round(30 * Math.pow(1.75, level));
+  return Math.round(30 + level * 45 + Math.pow(level, 1.7) * 18);
 }
 
 export function getCritChance(level) {
   if (level <= 0) return 0;
-  return Math.min(0.6, 0.12 + level * 0.09);
+  return Math.min(0.75, 0.1 + level * 0.065);
 }
 
 export function getAutoPatCost(level) {
-  return Math.round(40 * Math.pow(1.8, level));
+  return Math.round(40 + level * 55 + Math.pow(level, 1.75) * 22);
 }
 
 export const POSES = [
