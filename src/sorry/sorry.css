@@ -28,7 +28,7 @@ body {
   color: var(--sr-plum);
   font-family: var(--sr-thai);
   -webkit-font-smoothing: antialiased;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 ::selection {
@@ -44,8 +44,8 @@ body {
 }
 
 .sr-sticky {
-  position: sticky;
-  top: 0;
+  position: fixed;
+  inset: 0;
   height: 100vh;
   height: 100dvh;
   width: 100%;
@@ -85,6 +85,7 @@ body {
 .sr-bg-hearts {
   position: absolute;
   inset: 0;
+  z-index: 0;
   overflow: hidden;
   pointer-events: none;
 }
@@ -92,7 +93,7 @@ body {
 .sr-bg-heart {
   position: absolute;
   bottom: -40px;
-  opacity: 0.55;
+  opacity: 0.38;
   animation-name: srFloatUp;
   animation-timing-function: linear;
   animation-iteration-count: infinite;

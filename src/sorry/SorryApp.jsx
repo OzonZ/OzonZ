@@ -57,7 +57,7 @@ function RisingHeart({ i, progress }) {
       style={{ left: `${left}%`, fontSize: size, y, rotate, opacity }}
       aria-hidden="true"
     >
-      {['💗', '💖', '🩷', '💕', '🌸', '✨'][i % 6]}
+      {['💗', '💖', '💘', '💕', '🌸', '✨'][i % 6]}
     </motion.span>
   );
 }
@@ -125,7 +125,7 @@ export default function SorryApp() {
                   fontSize: `${14 + seeded(i, 12) * 22}px`,
                 }}
               >
-                {['💗', '🩷', '🌸', '💕'][i % 4]}
+                {['💗', '💖', '🌸', '💕'][i % 4]}
               </span>
             ))}
           </div>

@@ -88,7 +88,7 @@ export default function NonStickman({ interactive = true }) {
         y,
         dx: Math.cos(angle) * dist,
         dy: Math.sin(angle) * dist - 20,
-        emoji: pick(['💗', '💖', '💕', '✨', '🩷']),
+        emoji: pick(['💗', '💖', '💕', '✨', '💘']),
       };
     });
     const items = [
