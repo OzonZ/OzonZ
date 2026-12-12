@@ -114,9 +114,12 @@ export default function NonStickman({ interactive = true }) {
   const { score, coins, tapLevel, critLevel, autoPatLevel, ownedPoses, activePose } = game;
   const poseMeta = POSE_BY_ID[activePose] || POSES[0];
   const gameRef = useRef(game);
-  gameRef.current = game;
   const syncTimerRef = useRef(null);
   const dirtyRef = useRef(false);
+
+  useEffect(() => {
+    gameRef.current = game;
+  }, [game]);
 
   const levelInfo = getAffectionLevelInfo(score);
   const progress = levelInfo.progress;
