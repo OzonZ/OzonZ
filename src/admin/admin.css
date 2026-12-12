@@ -527,3 +527,127 @@ body,
     grid-template-columns: 1fr;
   }
 }
+
+/* ─── Admin Section Tabs & Device Activity Cards ──────────────────────── */
+
+.adm-tabs {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  border-bottom: 1px solid var(--pf-sec-line);
+  margin-top: -10px;
+}
+
+.adm-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 4px 12px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--pf-sec-muted);
+  font-family: var(--pf-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color 0.18s ease, border-color 0.18s ease;
+}
+
+.adm-tab:hover {
+  color: #fff3f7;
+}
+
+.adm-tab.is-active {
+  color: #fff3f7;
+  border-bottom-color: var(--pf-hi-10);
+}
+
+.adm-device-dim {
+  font-size: 11px;
+  color: var(--pf-sec-muted);
+}
+
+.adm-dev-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 22px;
+  margin-top: 12px;
+  font-size: 13px;
+  color: var(--pf-sec-muted);
+}
+
+.adm-dev-summary strong {
+  color: #fff3f7;
+}
+
+.adm-dev-summary code {
+  color: var(--pf-sec-30);
+  font-size: 12px;
+}
+
+.adm-dev-section-label {
+  margin-top: 16px;
+  margin-bottom: 10px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--pf-sec-muted);
+}
+
+.adm-mode-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+.adm-mode-chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--pf-sec-line);
+  background: rgba(255, 255, 255, 0.02);
+  font-size: 13px;
+}
+
+.adm-mode-chip.is-unlocked {
+  border-color: rgba(255, 77, 141, 0.45);
+  background: rgba(255, 77, 141, 0.09);
+  color: #fff3f7;
+}
+
+.adm-mode-chip.is-current {
+  box-shadow: 0 0 0 1px var(--pf-hi-10);
+}
+
+.adm-mode-chip.is-locked {
+  opacity: 0.42;
+}
+
+.adm-mode-name {
+  font-weight: 600;
+}
+
+.adm-mode-count {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--pf-sec-30);
+}
+
+.adm-dev-parts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--pf-sec-line);
+  font-size: 12px;
+  color: var(--pf-sec-muted);
+}
+
+.adm-dev-parts strong {
+  color: var(--pf-sec-30);
+}

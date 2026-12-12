@@ -27,6 +27,7 @@ import {
   sfxLimb,
   unlockAudio,
 } from './sfx';
+import { syncDeviceSorryActivity } from '../lib/sorryTracker';
 
 const LEGACY_KEY = 'ozonz_non_affection_v1';
 const STATE_KEY = 'ozonz_non_shop_v1';
@@ -63,6 +64,9 @@ function loadInitialState() {
         autoPatLevel: Math.max(0, Math.min(AUTOPAT_MAX, Number(parsed.autoPatLevel) || 0)),
         ownedPoses,
         activePose: ownedPoses.includes(parsed.activePose) ? parsed.activePose : 'normal',
+        poseCounts: parsed.poseCounts && typeof parsed.poseCounts === 'object' ? parsed.poseCounts : {},
+        partCounts: parsed.partCounts && typeof parsed.partCounts === 'object' ? parsed.partCounts : {},
+        totalHits: Math.max(0, Number(parsed.totalHits) || 0),
       };
     }
   } catch {
@@ -78,6 +82,9 @@ function loadInitialState() {
     autoPatLevel: 0,
     ownedPoses: ['normal'],
     activePose: 'normal',
+    poseCounts: {},
+    partCounts: {},
+    totalHits: 0,
   };
 }
 
@@ -106,10 +113,62 @@ export default function NonStickman({ interactive = true }) {
 
   const { score, coins, tapLevel, critLevel, autoPatLevel, ownedPoses, activePose } = game;
   const poseMeta = POSE_BY_ID[activePose] || POSES[0];
+  const gameRef = useRef(game);
+  gameRef.current = game;
+  const syncTimerRef = useRef(null);
+  const dirtyRef = useRef(false);
 
   const levelInfo = getAffectionLevelInfo(score);
   const progress = levelInfo.progress;
   const isMaxLove = levelInfo.isMax;
+
+  const pushDeviceStats = useCallback((snapshot) => {
+    const s = snapshot || gameRef.current;
+    const lv = getAffectionLevelInfo(s.score).level;
+    dirtyRef.current = false;
+    syncDeviceSorryActivity({
+      ownedPoses: s.ownedPoses,
+      activePose: s.activePose,
+      poseCounts: s.poseCounts,
+      partCounts: s.partCounts,
+      totalHits: s.totalHits,
+      score: s.score,
+      affectionLevel: lv,
+      tapLevel: s.tapLevel,
+      critLevel: s.critLevel,
+      autoPatLevel: s.autoPatLevel,
+    });
+  }, []);
+
+  const scheduleDeviceSync = useCallback(
+    (immediate = false, snapshot = null) => {
+      dirtyRef.current = true;
+      clearTimeout(syncTimerRef.current);
+      if (immediate) {
+        pushDeviceStats(snapshot);
+      } else {
+        syncTimerRef.current = setTimeout(() => {
+          pushDeviceStats();
+        }, 1400);
+      }
+    },
+    [pushDeviceStats]
+  );
+
+  // Flush pending sync if user closes/switches tab
+  useEffect(() => {
+    const onHide = () => {
+      if (document.visibilityState === 'hidden' && dirtyRef.current) {
+        clearTimeout(syncTimerRef.current);
+        pushDeviceStats();
+      }
+    };
+    document.addEventListener('visibilitychange', onHide);
+    return () => {
+      document.removeEventListener('visibilitychange', onHide);
+      clearTimeout(syncTimerRef.current);
+    };
+  }, [pushDeviceStats]);
 
   // Persist game state
   useEffect(() => {
@@ -294,7 +353,7 @@ export default function NonStickman({ interactive = true }) {
         }, 200);
       }
 
-      // Affection + Coins + level up
+      // Affection + Coins + level up + per-device hit stats
       setGame((prev) => {
         const nextScore = prev.score + gain;
         const prevLv = getAffectionLevelInfo(prev.score);
@@ -303,12 +362,24 @@ export default function NonStickman({ interactive = true }) {
           setTimeout(() => sfxLevelUp(), 260);
           setToast({ id: ++uid, text: `Lv.${nextLv.level} ${nextLv.emoji} Non ${nextLv.label}!` });
         }
+        const nextPoseCounts = {
+          ...(prev.poseCounts || {}),
+          [activePose]: ((prev.poseCounts && prev.poseCounts[activePose]) || 0) + 1,
+        };
+        const nextPartCounts = {
+          ...(prev.partCounts || {}),
+          [part]: ((prev.partCounts && prev.partCounts[part]) || 0) + 1,
+        };
         return {
           ...prev,
           score: nextScore,
           coins: prev.coins + gain,
+          poseCounts: nextPoseCounts,
+          partCounts: nextPartCounts,
+          totalHits: (prev.totalHits || 0) + 1,
         };
       });
+      scheduleDeviceSync(false);
 
       // Mode-aware speech bubble
       clearTimeout(bubbleTimerRef.current);
@@ -324,7 +395,7 @@ export default function NonStickman({ interactive = true }) {
       setBubble({ id: ++uid, text: line });
       bubbleTimerRef.current = setTimeout(() => setBubble(null), 1700);
     },
-    [activePose, animateFigure, critLevel, figureScope, interactive, poseMeta, spawnKissMark, spawnParticles, tapLevel]
+    [activePose, animateFigure, critLevel, figureScope, interactive, poseMeta, scheduleDeviceSync, spawnKissMark, spawnParticles, tapLevel]
   );
 
   useEffect(() => {
@@ -385,7 +456,9 @@ export default function NonStickman({ interactive = true }) {
     unlockAudio();
     if (ownedPoses.includes(pose.id)) {
       sfxCaress();
-      setGame((prev) => ({ ...prev, activePose: pose.id }));
+      const next = { ...gameRef.current, activePose: pose.id };
+      setGame(next);
+      scheduleDeviceSync(true, next);
       if (pose.lines.length > 0) {
         setBubble({ id: ++uid, text: pick(pose.lines) });
       }
@@ -393,12 +466,14 @@ export default function NonStickman({ interactive = true }) {
     }
     if (coins < pose.cost) return;
     sfxBuy();
-    setGame((prev) => ({
-      ...prev,
-      coins: prev.coins - pose.cost,
-      ownedPoses: [...prev.ownedPoses, pose.id],
+    const next = {
+      ...gameRef.current,
+      coins: gameRef.current.coins - pose.cost,
+      ownedPoses: [...gameRef.current.ownedPoses, pose.id],
       activePose: pose.id,
-    }));
+    };
+    setGame(next);
+    scheduleDeviceSync(true, next);
     setToast({ id: ++uid, text: `${pose.emoji} ปลดล็อกโหมด "${pose.name}"!` });
     if (pose.lines.length > 0) {
       setBubble({ id: ++uid, text: pick(pose.lines) });
@@ -406,7 +481,7 @@ export default function NonStickman({ interactive = true }) {
   };
 
   const resetLove = () => {
-    setGame({
+    const fresh = {
       score: 0,
       coins: 0,
       tapLevel: 1,
@@ -414,7 +489,12 @@ export default function NonStickman({ interactive = true }) {
       autoPatLevel: 0,
       ownedPoses: ['normal'],
       activePose: 'normal',
-    });
+      poseCounts: {},
+      partCounts: {},
+      totalHits: 0,
+    };
+    setGame(fresh);
+    scheduleDeviceSync(true, fresh);
     setCombo(0);
     comboRef.current = 0;
   };

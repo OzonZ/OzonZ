@@ -51,5 +51,26 @@ service cloud.firestore {
       allow read, delete: if true;
       allow update: if false;
     }
+
+    // ── Sorry Stickman per-device interaction & unlock tracker ──────────────
+    // Tracks which device unlocked/used which interaction modes on sorry.html
+    match /sorry_devices/{deviceId} {
+      allow read, delete: if true;
+      allow create, update: if request.resource.data.keys().hasOnly([
+                              'deviceId', 'deviceLabel', 'userAgent', 'screenSize', 'language',
+                              'ownedPoses', 'activePose', 'poseCounts', 'partCounts',
+                              'totalHits', 'score', 'affectionLevel',
+                              'tapLevel', 'critLevel', 'autoPatLevel',
+                              'lastUpdatedIso', 'lastUpdated'
+                            ])
+                            && request.resource.data.deviceId is string
+                            && request.resource.data.deviceId.size() <= 64
+                            && request.resource.data.deviceLabel is string
+                            && request.resource.data.deviceLabel.size() <= 120
+                            && request.resource.data.userAgent is string
+                            && request.resource.data.userAgent.size() <= 512
+                            && request.resource.data.ownedPoses is list
+                            && request.resource.data.ownedPoses.size() <= 20;
+    }
   }
 }

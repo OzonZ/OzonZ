@@ -8,6 +8,7 @@ import {
   Lock,
   RefreshCw,
   Search,
+  Smartphone,
   Trash2,
   Unlock,
 } from 'lucide-react';
@@ -18,6 +19,12 @@ import {
   fetchSecretAnswers,
   subscribeSecretAnswers,
 } from '../lib/answers';
+import {
+  deleteSorryDevice,
+  fetchSorryDevices,
+  subscribeSorryDevices,
+} from '../lib/sorryTracker';
+import { POSES } from '../sorry/shopData';
 import './admin.css';
 
 const ADMIN_PASSCODE = (import.meta.env.VITE_ADMIN_PASSCODE || 'ozonz').trim();
@@ -42,6 +49,7 @@ export default function AdminApp() {
   const [passInput, setPassInput] = useState('');
   const [authError, setAuthError] = useState('');
 
+  const [activeTab, setActiveTab] = useState('answers'); // answers | devices
   const [state, setState] = useState({
     items: [],
     loading: true,
@@ -49,15 +57,27 @@ export default function AdminApp() {
     cloudConnected: false,
     cloudError: null,
   });
+  const [deviceState, setDeviceState] = useState({
+    items: [],
+    loading: true,
+    error: null,
+  });
   const [refreshing, setRefreshing] = useState(false);
   const [search, setSearch] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
 
   useEffect(() => {
     if (!unlocked) return undefined;
-    return subscribeSecretAnswers((next) => {
+    const unsubAnswers = subscribeSecretAnswers((next) => {
       setState(next);
     });
+    const unsubDevices = subscribeSorryDevices((next) => {
+      setDeviceState(next);
+    });
+    return () => {
+      unsubAnswers();
+      unsubDevices();
+    };
   }, [unlocked]);
 
   const filteredItems = useMemo(() => {
@@ -68,6 +88,18 @@ export default function AdminApp() {
       return hay.includes(q);
     });
   }, [search, state.items]);
+
+  const filteredDevices = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return deviceState.items;
+    return deviceState.items.filter((d) => {
+      const ownedNames = (d.ownedPoses || [])
+        .map((id) => POSES.find((p) => p.id === id)?.name || id)
+        .join(' ');
+      const hay = `${d.deviceLabel} ${d.deviceId} ${d.screenSize} ${ownedNames}`.toLowerCase();
+      return hay.includes(q);
+    });
+  }, [search, deviceState.items]);
 
   const handleUnlock = (e) => {
     e.preventDefault();
@@ -90,7 +122,7 @@ export default function AdminApp() {
   const handleRefresh = async () => {
     setRefreshing(true);
     try {
-      const items = await fetchSecretAnswers();
+      const [items, devices] = await Promise.all([fetchSecretAnswers(), fetchSorryDevices()]);
       setState({
         items,
         loading: false,
@@ -98,12 +130,13 @@ export default function AdminApp() {
         cloudConnected: true,
         cloudError: null,
       });
+      setDeviceState({ items: devices, loading: false, error: null });
     } catch (err) {
       setState((prev) => ({
         ...prev,
         loading: false,
         cloudConnected: false,
-        cloudError: err?.message || 'Failed to fetch answers from Firebase',
+        cloudError: err?.message || 'Failed to fetch data from Firebase',
       }));
     } finally {
       setRefreshing(false);
@@ -119,14 +152,25 @@ export default function AdminApp() {
     }
   };
 
+  const handleDeleteDevice = async (dev) => {
+    try {
+      await deleteSorryDevice(dev);
+      setConfirmDeleteId(null);
+    } catch (err) {
+      console.warn('Delete device failed:', err);
+    }
+  };
+
   const handleExportJson = () => {
-    const blob = new Blob([JSON.stringify(state.items, null, 2)], {
+    const isDevices = activeTab === 'devices';
+    const data = isDevices ? deviceState.items : state.items;
+    const blob = new Blob([JSON.stringify(data, null, 2)], {
       type: 'application/json',
     });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `ozonz-secret-answers-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `ozonz-${isDevices ? 'sorry-devices' : 'secret-answers'}-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -226,6 +270,11 @@ export default function AdminApp() {
             <span>{refreshing ? 'Syncing...' : 'Refresh'}</span>
           </button>
 
+          <a className="adm-btn" href="./sorry.html">
+            <ExternalLink size={14} />
+            <span>Sorry Page</span>
+          </a>
+
           <a className="adm-btn" href="./page2.html">
             <ExternalLink size={14} />
             <span>Question Page</span>
@@ -235,7 +284,7 @@ export default function AdminApp() {
             type="button"
             className="adm-btn"
             onClick={handleExportJson}
-            disabled={state.items.length === 0}
+            disabled={(activeTab === 'devices' ? deviceState.items.length : state.items.length) === 0}
           >
             <Download size={14} />
             <span>Export JSON</span>
@@ -248,35 +297,87 @@ export default function AdminApp() {
         </div>
       </header>
 
-      {state.cloudError && (
+      <nav className="adm-tabs" role="tablist" aria-label="Admin sections">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'answers'}
+          className={`adm-tab ${activeTab === 'answers' ? 'is-active' : ''}`}
+          onClick={() => {
+            setActiveTab('answers');
+            setSearch('');
+            setConfirmDeleteId(null);
+          }}
+        >
+          <Heart size={14} />
+          <span>Secret Answers ({state.items.length})</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'devices'}
+          className={`adm-tab ${activeTab === 'devices' ? 'is-active' : ''}`}
+          onClick={() => {
+            setActiveTab('devices');
+            setSearch('');
+            setConfirmDeleteId(null);
+          }}
+        >
+          <Smartphone size={14} />
+          <span>Non Clicker Devices ({deviceState.items.length})</span>
+        </button>
+      </nav>
+
+      {(state.cloudError || (activeTab === 'devices' && deviceState.error)) && (
         <div className="adm-banner" role="alert">
           <AlertTriangle size={16} />
           <div>
-            <strong>Firestore read failed:</strong> {state.cloudError}. Make sure your updated{' '}
-            <code>firestore.rules</code> (with <code>secret_answers</code>) is published in Firebase
-            Console.
+            <strong>Firestore read failed:</strong>{' '}
+            {activeTab === 'devices' ? deviceState.error || state.cloudError : state.cloudError}.
+            Make sure your updated <code>firestore.rules</code> is published in Firebase Console.
           </div>
         </div>
       )}
 
       <section className="adm-toolbar">
-        <div className="adm-stats">
-          <div className="adm-stat">
-            <span className="adm-stat-label">Total Answers</span>
-            <span className="adm-stat-value">{state.items.length}</span>
+        {activeTab === 'answers' ? (
+          <div className="adm-stats">
+            <div className="adm-stat">
+              <span className="adm-stat-label">Total Answers</span>
+              <span className="adm-stat-value">{state.items.length}</span>
+            </div>
+            <div className="adm-stat">
+              <span className="adm-stat-label">Latest Submission</span>
+              <span className="adm-stat-value adm-stat-value--sm">
+                {state.items[0] ? formatTime(state.items[0].createdAtIso) : '—'}
+              </span>
+            </div>
           </div>
-          <div className="adm-stat">
-            <span className="adm-stat-label">Latest Submission</span>
-            <span className="adm-stat-value adm-stat-value--sm">
-              {state.items[0] ? formatTime(state.items[0].createdAtIso) : '—'}
-            </span>
+        ) : (
+          <div className="adm-stats">
+            <div className="adm-stat">
+              <span className="adm-stat-label">Tracked Devices</span>
+              <span className="adm-stat-value">{deviceState.items.length}</span>
+            </div>
+            <div className="adm-stat">
+              <span className="adm-stat-label">Total Hits All Devices</span>
+              <span className="adm-stat-value">
+                {deviceState.items.reduce((sum, d) => sum + (d.totalHits || 0), 0).toLocaleString()}
+              </span>
+            </div>
+            <div className="adm-stat">
+              <span className="adm-stat-label">Latest Active</span>
+              <span className="adm-stat-value adm-stat-value--sm">
+                {deviceState.items[0] ? formatTime(deviceState.items[0].lastUpdatedIso) : '—'}
+              </span>
+            </div>
           </div>
-        </div>
+        )}
 
         <div className="adm-search-wrap">
           <Search size={15} className="adm-search-icon" />
           <label htmlFor="adminSearch" className="adm-sr-only">
-            Search answers
+            {activeTab === 'devices' ? 'Search devices or modes' : 'Search answers'}
           </label>
           <input
             id="adminSearch"
@@ -285,13 +386,125 @@ export default function AdminApp() {
             className="adm-search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search answers..."
+            placeholder={
+              activeTab === 'devices' ? 'ค้นหาเครื่อง หรือ โหมด...' : 'Search answers...'
+            }
           />
         </div>
       </section>
 
       <main className="adm-list">
-        {state.loading && state.items.length === 0 ? (
+        {activeTab === 'devices' ? (
+          deviceState.loading && deviceState.items.length === 0 ? (
+            <div className="adm-empty">
+              <Cloud size={26} />
+              <h2>Loading device stats from Firebase...</h2>
+              <p>Connecting to online database.</p>
+            </div>
+          ) : filteredDevices.length === 0 ? (
+            <div className="adm-empty">
+              <Smartphone size={28} />
+              <h2>{deviceState.items.length === 0 ? 'ยังไม่มีข้อมูลเครื่องที่เข้ามาเล่น' : 'ไม่พบเครื่องที่ค้นหา'}</h2>
+              <p>
+                {deviceState.items.length === 0
+                  ? 'เมื่อมีคนกด Non หรือปลดล็อกโหมดในหน้า sorry.html ข้อมูลจะขึ้นที่นี่แบบเรียลไทม์'
+                  : 'ลองล้างคำค้นหาดูอีกครั้ง'}
+              </p>
+            </div>
+          ) : (
+            filteredDevices.map((dev, idx) => {
+              const num = deviceState.items.length - idx;
+              const confirming = confirmDeleteId === dev.id;
+              const pc = dev.partCounts || {};
+              const armHits = (pc.armL || 0) + (pc.armR || 0);
+              const legHits = (pc.legL || 0) + (pc.legR || 0);
+              return (
+                <article key={dev.id} className="adm-card">
+                  <div className="adm-card-head">
+                    <div className="adm-card-meta">
+                      <span className="adm-card-index">#{String(num).padStart(2, '0')}</span>
+                      <span className="adm-card-author">{dev.deviceLabel}</span>
+                      <span className="adm-source-tag cloud">Lv.{dev.affectionLevel}/100</span>
+                      {dev.screenSize && (
+                        <span className="adm-device-dim">{dev.screenSize}</span>
+                      )}
+                    </div>
+
+                    <div className="adm-card-right">
+                      <span className="adm-card-time">{formatTime(dev.lastUpdatedIso)}</span>
+                      {confirming ? (
+                        <div className="adm-confirm-row">
+                          <button
+                            type="button"
+                            className="adm-mini-btn adm-mini-btn--danger"
+                            onClick={() => handleDeleteDevice(dev)}
+                          >
+                            Confirm
+                          </button>
+                          <button
+                            type="button"
+                            className="adm-mini-btn"
+                            onClick={() => setConfirmDeleteId(null)}
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          className="adm-icon-btn"
+                          onClick={() => setConfirmDeleteId(dev.id)}
+                          aria-label={`Delete device ${num}`}
+                          title="Delete device log"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="adm-dev-summary">
+                    <span>รหัสเครื่อง: <code>{dev.deviceId}</code></span>
+                    <span>กดทั้งหมด: <strong>{(dev.totalHits || 0).toLocaleString()}</strong> ครั้ง</span>
+                    <span>คะแนนความชอบ: <strong>{(dev.score || 0).toLocaleString()}</strong></span>
+                    <span>อัปเกรดมือตบ: <strong>Lv.{dev.tapLevel}</strong></span>
+                  </div>
+
+                  <div className="adm-dev-section-label">
+                    รูปแบบที่ปลดล็อกได้ ({(dev.ownedPoses || []).length}/{POSES.length}) &amp; จำนวนครั้งที่กด
+                  </div>
+                  <div className="adm-mode-grid">
+                    {POSES.map((pose) => {
+                      const unlockedMode = (dev.ownedPoses || []).includes(pose.id);
+                      const count = (dev.poseCounts && dev.poseCounts[pose.id]) || 0;
+                      const isCurrent = dev.activePose === pose.id;
+                      return (
+                        <div
+                          key={pose.id}
+                          className={`adm-mode-chip ${unlockedMode ? 'is-unlocked' : 'is-locked'} ${isCurrent ? 'is-current' : ''}`}
+                        >
+                          <span className="adm-mode-ico">{pose.emoji}</span>
+                          <span className="adm-mode-name">{pose.name}</span>
+                          <span className="adm-mode-count">
+                            {unlockedMode ? `${count.toLocaleString()} ครั้ง` : 'ยังไม่ปลด'}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <div className="adm-dev-parts">
+                    <span>ส่วนที่โดนกด:</span>
+                    <span>หัว <strong>{pc.head || 0}</strong></span>
+                    <span>ตัว <strong>{pc.body || 0}</strong></span>
+                    <span>แขน <strong>{armHits}</strong></span>
+                    <span>ขา <strong>{legHits}</strong></span>
+                  </div>
+                </article>
+              );
+            })
+          )
+        ) : state.loading && state.items.length === 0 ? (
           <div className="adm-empty">
             <Cloud size={26} />
             <h2>Loading answers from Firebase...</h2>
