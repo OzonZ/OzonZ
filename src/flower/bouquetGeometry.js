@@ -747,6 +747,187 @@ function buildStems(builder, rng, roseDirs, lilyDirs, samples) {
   }
 }
 
+// ─── 5B. Tucked 3D Love-Letter Envelope & Wax Seal (arrive: 0.90 .. 0.96) ────
+
+function buildLetterEnvelope(builder, samples, rng) {
+  const az = 0.56; // ~32 deg front-right pocket between outer lilies
+  const polar = (58 * Math.PI) / 180;
+  const outDir = direction(polar, az);
+  const center = add3(DOME_CENTER, scale3(outDir, 2.52));
+
+  // Outward-facing local frame with a gentle 8-deg jaunty florist tilt
+  const fwd = norm3([Math.sin(az), 0.26, Math.cos(az)]);
+  let right = norm3(cross3([0, 1, 0], fwd));
+  let up = norm3(cross3(fwd, right));
+  const tiltRad = -0.14;
+  const ct = Math.cos(tiltRad);
+  const st = Math.sin(tiltRad);
+  const tiltedRight = norm3(add3(scale3(right, ct), scale3(up, st)));
+  const tiltedUp = norm3(add3(scale3(up, ct), scale3(right, -st)));
+  right = tiltedRight;
+  up = tiltedUp;
+
+  const toWorld = (lx, ly, lz) => [
+    center[0] + right[0] * lx + up[0] * ly + fwd[0] * lz,
+    center[1] + right[1] * lx + up[1] * ly + fwd[1] * lz,
+    center[2] + right[2] * lx + up[2] * ly + fwd[2] * lz,
+  ];
+  const nToWorld = (nx, ny, nz) => norm3([
+    right[0] * nx + up[0] * ny + fwd[0] * nz,
+    right[1] * nx + up[1] * ny + fwd[1] * nz,
+    right[2] * nx + up[2] * ny + fwd[2] * nz,
+  ]);
+
+  // Delicate slim florist stem-pick tucking envelope into bouquet collar
+  const pickBottom = [center[0] * 0.52, -1.45, center[2] * 0.52];
+  const pickTop = toWorld(0, -0.34, -0.02);
+  const pickMid = mix3(pickBottom, pickTop, 0.5);
+  pickMid[1] += 0.12;
+  const pickPath = bezier([pickBottom, pickMid, mix3(pickMid, pickTop, 0.7), pickTop], 14);
+  const pickTube = buildTubeGrid(pickPath, [0.026, 0.022], 12, 7);
+  const pickCols = new Array(pickTube.grid.length).fill(COLORS.RIBBON_DARK);
+  builder.addGrid(
+    pickTube.grid,
+    pickTube.nrms,
+    pickCols,
+    pickTube.rows,
+    pickTube.cols,
+    MAT.RIBBON,
+    (_, r) => 0.88 + (r / (pickTube.rows - 1)) * 0.04,
+    true
+  );
+
+  // Envelope body (front & back sheets + thin edges)
+  const hw = 0.54;
+  const hh = 0.36;
+  const hd = 0.032;
+
+  const addEnvelopeFace = (zSign) => {
+    const rows = 14;
+    const colsN = 20;
+    const grid = [];
+    const nrms = [];
+    const cols = [];
+    for (let r = 0; r < rows; r++) {
+      const v = (r / (rows - 1)) * 2 - 1; // -1 bottom .. +1 top
+      for (let c = 0; c < colsN; c++) {
+        const u = (c / (colsN - 1)) * 2 - 1; // -1 left .. +1 right
+        const pillow = 0.012 * (1 - u * u * 0.65) * (1 - v * v * 0.65);
+        const lz = zSign * (hd + pillow);
+        let col = mix3(COLORS.LETTER_DARK, COLORS.LETTER_LIGHT, clamp(0.62 + 0.28 * v + 0.08 * (1 - Math.abs(u)), 0, 1));
+
+        // Delicate pale-rose inner border frame
+        const border = Math.max(Math.abs(u), Math.abs(v));
+        if (border > 0.87) {
+          col = mix3(col, COLORS.LETTER_EDGE, 0.55);
+        }
+
+        // Front triangular envelope flap fold lines!
+        if (zSign > 0) {
+          const flapLineY = -0.06 + Math.abs(u) * 1.06;
+          const distFlap = Math.abs(v - flapLineY);
+          const crease = Math.exp(-Math.pow(distFlap / 0.055, 2));
+          // Slight shadow just beneath the upper flap V-fold
+          const underFlap = v < flapLineY ? Math.exp(-Math.pow((flapLineY - v) / 0.11, 2)) : 0;
+          col = scale3(col, 1.0 - 0.24 * crease - 0.10 * underFlap);
+          if (v > flapLineY) {
+            col = mix3(col, COLORS.LETTER_LIGHT, 0.35);
+          }
+        }
+
+        grid.push(toWorld(u * hw, v * hh, lz));
+        nrms.push(nToWorld(u * 0.08 * zSign, v * 0.08 * zSign, zSign));
+        cols.push(col);
+      }
+    }
+    builder.addGrid(
+      grid,
+      nrms,
+      cols,
+      rows,
+      colsN,
+      MAT.LETTER,
+      (_, r) => 0.90 + (r / (rows - 1)) * 0.05,
+      false
+    );
+
+    if (zSign > 0) {
+      for (let k = 0; k < 280; k++) {
+        const idx = Math.floor(rng.next() * grid.length);
+        samples.push({
+          pos: grid[idx],
+          color: cols[idx],
+          arrive: 0.92,
+          weight: 1.4,
+        });
+      }
+    }
+  };
+
+  addEnvelopeFace(1);
+  addEnvelopeFace(-1);
+
+  // Side rim strips closing the envelope thickness
+  const rims = [
+    { a: [-hw, -hh], b: [hw, -hh], n: [0, -1, 0] },
+    { a: [hw, -hh], b: [hw, hh], n: [1, 0, 0] },
+    { a: [hw, hh], b: [-hw, hh], n: [0, 1, 0] },
+    { a: [-hw, hh], b: [-hw, -hh], n: [-1, 0, 0] },
+  ];
+  for (const rim of rims) {
+    const grid = [];
+    const nrms = [];
+    const cols = [];
+    const segs = 10;
+    for (let i = 0; i < 2; i++) {
+      const z = i === 0 ? -hd : hd;
+      for (let j = 0; j <= segs; j++) {
+        const t = j / segs;
+        const lx = lerp(rim.a[0], rim.b[0], t);
+        const ly = lerp(rim.a[1], rim.b[1], t);
+        grid.push(toWorld(lx, ly, z));
+        nrms.push(nToWorld(rim.n[0], rim.n[1], rim.n[2]));
+        cols.push(COLORS.LETTER_DARK);
+      }
+    }
+    builder.addGrid(grid, nrms, cols, 2, segs + 1, MAT.LETTER, () => 0.92, false);
+  }
+
+  // Sculpted crimson-rose wax seal centered at the flap point!
+  const sealCenter = toWorld(0, -0.02, hd + 0.026);
+  const sealLat = 8;
+  const sealLon = 18;
+  const sGrid = [];
+  const sNrms = [];
+  const sCols = [];
+  for (let r = 0; r <= sealLat; r++) {
+    const frac = r / sealLat;
+    const rad = frac * 0.115;
+    // Slight raised outer wax ring like a hand-stamped wax seal
+    const domeZ = 0.024 * Math.sqrt(Math.max(1 - frac * frac * 0.7, 0)) + 0.010 * smoothstep(0.6, 0.92, frac) * (1 - smoothstep(0.92, 1.0, frac));
+    for (let c = 0; c < sealLon; c++) {
+      const ang = (c / sealLon) * TAU;
+      const wobble = 1.0 + 0.06 * Math.sin(ang * 5 + 0.8);
+      const lx = Math.cos(ang) * rad * wobble;
+      const ly = Math.sin(ang) * rad * wobble;
+      sGrid.push([
+        sealCenter[0] + right[0] * lx + up[0] * ly + fwd[0] * domeZ,
+        sealCenter[1] + right[1] * lx + up[1] * ly + fwd[1] * domeZ,
+        sealCenter[2] + right[2] * lx + up[2] * ly + fwd[2] * domeZ,
+      ]);
+      sNrms.push(nToWorld(Math.cos(ang) * frac * 0.6, Math.sin(ang) * frac * 0.6, 1.0));
+      sCols.push(mix3(COLORS.SEAL_DARK, COLORS.SEAL_LIGHT, clamp(0.45 + 0.55 * (1 - frac * 0.4), 0, 1)));
+    }
+  }
+  builder.addGrid(sGrid, sNrms, sCols, sealLat + 1, sealLon, MAT.SEAL, () => 0.945, true);
+
+  return {
+    center,
+    azimuth: az,
+    outDir: fwd,
+  };
+}
+
 // ─── 6. Leaves & Foliage Dome (arrive: 0.34 .. 0.54) ─────────────────────────
 
 function buildLeaves(builder, rng, lilyDirs, samples) {
@@ -1492,6 +1673,7 @@ export function buildAllSceneData() {
   buildPaper(staticBuilder, staticSamples, rng);
   buildRibbon(staticBuilder, staticSamples, rng);
   buildStems(staticBuilder, rng, roseDirs, lilyDirs, staticSamples);
+  const envelope = buildLetterEnvelope(staticBuilder, staticSamples, rng);
   buildLeaves(staticBuilder, rng, lilyDirs, staticSamples);
   buildRoses(staticBuilder, rng, roseDirs, lilyDirs, staticSamples);
 
@@ -1630,6 +1812,7 @@ export function buildAllSceneData() {
     lilies,
     butterfly,
     giftBox,
+    envelope,
     weaveParticles: {
       count: weaveCount,
       startWorld: weaveStartWorld,
