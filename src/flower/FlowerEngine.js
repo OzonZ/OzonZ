@@ -20,13 +20,16 @@ import {
   START_ANGLE,
   TAU,
 } from './constants';
-import { clamp, smoothstep } from './math';
+import { clamp, cross3, mix3, norm3, smoothstep } from './math';
 import {
   AMBIENT_PARTICLE_VS,
   ASCII_POST_FS,
   BUTTERFLY_FS,
   BUTTERFLY_VS,
   DISSOLVE_PARTICLE_VS,
+  ENVELOPE_FS,
+  ENVELOPE_VS,
+  ENV_PARTICLE_VS,
   FULLSCREEN_VS,
   GIFT_FS,
   GIFT_VS,
@@ -138,9 +141,11 @@ export class FlowerEngine {
     this.disposed = false;
     this.autoCinema = false;
 
-    // Interactive letter-in-bouquet focus & zoom state
+    // Interactive 3D ASCII letter-in-bouquet focus, zoom & scroll-driven open state
     this.letterMode = false;
     this.letterFocus = 0;
+    this.letterProgress = 0;
+    this.targetLetterProgress = 0;
     this.letterStartYaw = 0;
     this.letterZoomYaw = 0;
     this.lastBouquetYaw = (START_ANGLE * Math.PI) / 180;
@@ -188,6 +193,7 @@ export class FlowerEngine {
     this.progs = {
       static: createProgram(gl, STATIC_VS, STATIC_FS),
       gift: createProgram(gl, GIFT_VS, GIFT_FS),
+      envelope: createProgram(gl, ENVELOPE_VS, ENVELOPE_FS),
       lilyPetal: createProgram(gl, LILY_PETAL_VS, LILY_PETAL_FS),
       stamen: createProgram(gl, STAMEN_VS, STATIC_FS),
       butterfly: createProgram(gl, BUTTERFLY_VS, BUTTERFLY_FS),
@@ -195,6 +201,7 @@ export class FlowerEngine {
       ascii: createProgram(gl, FULLSCREEN_VS, ASCII_POST_FS),
       weavePart: createProgram(gl, WEAVE_PARTICLE_VS, PARTICLE_FS),
       dissolvePart: createProgram(gl, DISSOLVE_PARTICLE_VS, PARTICLE_FS),
+      envPart: createProgram(gl, ENV_PARTICLE_VS, PARTICLE_FS),
       ambientPart: createProgram(gl, AMBIENT_PARTICLE_VS, PARTICLE_FS),
     };
 
@@ -346,6 +353,24 @@ export class FlowerEngine {
         ],
         d.giftBox.mesh.indices
       ),
+      envelope: this._makeIndexedVAO(
+        [
+          { loc: 0, data: d.envelope.mesh.positions, size: 3 },
+          { loc: 1, data: d.envelope.mesh.normals, size: 3 },
+          { loc: 2, data: d.envelope.mesh.colors, size: 3 },
+          { loc: 3, data: d.envelope.mesh.meta, size: 4 },
+        ],
+        d.envelope.mesh.indices
+      ),
+      envPart: {
+        ...this._makeIndexedVAO([
+          { loc: 0, data: d.envelope.particles.origin, size: 3 },
+          { loc: 1, data: d.envelope.particles.color, size: 3 },
+          { loc: 2, data: d.envelope.particles.params, size: 4 },
+          { loc: 3, data: d.envelope.particles.part, size: 1 },
+        ]),
+        count: d.envelope.particles.count,
+      },
       lilyPetal: this._makeIndexedVAO(
         [
           { loc: 0, data: d.lilies.petalMesh.meta, size: 4 },
@@ -503,9 +528,11 @@ export class FlowerEngine {
     this.targetDragYaw = 0;
     this.letterMode = false;
     this.letterFocus = 0;
+    this.letterProgress = 0;
+    this.targetLetterProgress = 0;
   }
 
-  setLetterMode(active) {
+  setLetterMode(active, initialP = 0) {
     if (active && !this.letterMode) {
       const targetAz = -this.sceneData.envelope.azimuth;
       const cur = this.lastBouquetYaw;
@@ -513,9 +540,16 @@ export class FlowerEngine {
       this.letterStartYaw = cur;
       this.letterZoomYaw = cur + delta;
       this.letterMode = true;
+      this.letterProgress = clamp(initialP, 0, 1);
+      this.targetLetterProgress = clamp(initialP, 0, 1);
     } else if (!active && this.letterMode) {
       this.letterMode = false;
+      this.targetLetterProgress = 0;
     }
+  }
+
+  setLetterProgress(p) {
+    this.targetLetterProgress = clamp(p, 0, 1);
   }
 
   addDragYaw(deltaRad) {
@@ -548,13 +582,19 @@ export class FlowerEngine {
     const yawLerp = 1 - Math.exp(-10.0 * dt);
     this.dragYaw += (this.targetDragYaw - this.dragYaw) * yawLerp;
 
-    // Smoothly ramp letter focus zoom in/out
+    // Smoothly ramp letter focus zoom in/out and letter scroll progress
     const focusTarget = this.letterMode ? 1 : 0;
-    const focusSpeed = this.letterMode ? 1.55 : 1.85;
+    const focusSpeed = this.letterMode ? 1.55 : 1.95;
     if (this.letterFocus < focusTarget) {
       this.letterFocus = Math.min(1, this.letterFocus + dt * focusSpeed);
     } else if (this.letterFocus > focusTarget) {
       this.letterFocus = Math.max(0, this.letterFocus - dt * focusSpeed);
+    }
+    const letterLerp = 1 - Math.exp(-9.0 * dt);
+    this.letterProgress += (this.targetLetterProgress - this.letterProgress) * letterLerp;
+    if (!this.letterMode && this.letterFocus < 0.02) {
+      this.letterProgress = 0;
+      this.targetLetterProgress = 0;
     }
 
     // Continuous living motion once full bouquet is assembled & bloomed (pauses smoothly while reading letter)
@@ -664,37 +704,104 @@ export class FlowerEngine {
     }
 
     const tilt = (CAMERA_TILT * Math.PI) / 180;
-    const closeupZoom = Math.pow(CLOSEUP_ZOOM, close * (1 - lf));
-    const letterZoom = Math.pow(3.35, lf);
-    const zoom = closeupZoom * letterZoom;
-    const shift = ((1.0 - 1.0 / closeupZoom) / (1.0 - 1.0 / CLOSEUP_ZOOM)) * (1 - lf);
+    const env = this.sceneData.envelope;
+    const lp = this.letterProgress;
 
-    // Gently pull back slightly only on gift screen so gift sits cleanly below headline
-    const giftZoomAdjust = 1.0 - 0.16 * (1 - smoothstep(0.05, 0.22, s));
-    const effectiveZoom = zoom * giftZoomAdjust;
+    // ─── Native 3D ASCII Letter Kinematics (driven directly by scroll lp: 0 -> 1) ───
+    // 1. Wax seal dissolves into GPU stardust (0.03 -> 0.24)
+    const sealDissolve = lf > 0.1 ? smoothstep(0.03, 0.24, lp) * 1.82 : 0.0;
+    // 2. 3D Triangular flap swings outward & upward (0.14 -> 0.36)
+    const flapAngle = lf > 0.1 ? smoothstep(0.14, 0.36, lp) * ((175 * Math.PI) / 180) : 0.0;
+    // 3. Folded 3D ASCII letter sheet slides up out of pocket (0.24 -> 0.54)
+    const paperSlide = lf > 0.1 ? smoothstep(0.24, 0.54, lp) : 0.0;
+    // 4. Upper half of 3D letter unfolds flat toward viewer (0.38 -> 0.64)
+    const unfoldAngle = (1.0 - smoothstep(0.38, 0.64, lp)) * ((178 * Math.PI) / 180);
+    // 5. Emptied 3D envelope pocket & flap dissolve into GPU stardust (0.40 -> 0.70)
+    const envDissolve = lf > 0.1 ? smoothstep(0.40, 0.70, lp) * 1.84 : 0.0;
+    // 6. Inner reading area deepens gently to velvet dark ASCII as camera zooms into paper (0.56 -> 0.74)
+    const paperReadDim = lf > 0.1 ? smoothstep(0.56, 0.74, lp) : 0.0;
+
+    // Blend envelope frame smoothly from jaunty bouquet restFrame -> camera-square readFrame!
+    const sqFwd = norm3(mix3(env.restFrame[2], env.readFrame[2], lf));
+    const sqRightRaw = mix3(env.restFrame[0], env.readFrame[0], lf);
+    const sqUp = norm3(cross3(sqFwd, sqRightRaw));
+    const sqRight = norm3(cross3(sqUp, sqFwd));
+    const envFrame = [sqRight, sqUp, sqFwd];
+
+    // Lift envelope smoothly slightly forward out of the lilies as camera focuses on it
+    const liftFwd = 0.42 * lf;
+    const envOrigin = [
+      env.center[0] + sqFwd[0] * liftFwd,
+      env.center[1] + sqFwd[1] * liftFwd,
+      env.center[2] + sqFwd[2] * liftFwd,
+    ];
+    const envScale = 1.0 + 0.14 * lf;
 
     const bouquetTurn = buildTurnMat3(bouquetYaw, tilt);
     const giftTurn = buildTurnMat3(giftYaw, tilt);
     const viewTilt = buildViewTiltMat3(tilt);
 
     const heroView = mulMat3Vec3(bouquetTurn, this.heroWorld);
-    const envView = mulMat3Vec3(bouquetTurn, this.sceneData.envelope.center);
-    const envOutView = mulMat3Vec3(bouquetTurn, this.sceneData.envelope.outDir);
+    const envOriginView = mulMat3Vec3(bouquetTurn, envOrigin);
+    const envOutView = mulMat3Vec3(bouquetTurn, sqFwd);
 
-    // Shift gift box slightly lower under header; keep big bouquet centered cleanly below closing caption
+    // Center of unfolded 3D ASCII paper in world space (glides smoothly from envelope -> paper center)
+    const paperCenterLocalY = (0.30 + paperSlide * 0.58) * envScale;
+    const paperCenterLocalZ = paperSlide * 0.095 * envScale;
+    const paperCenterWorld = [
+      envOrigin[0] + sqUp[0] * paperCenterLocalY + sqFwd[0] * paperCenterLocalZ,
+      envOrigin[1] + sqUp[1] * paperCenterLocalY + sqFwd[1] * paperCenterLocalZ,
+      envOrigin[2] + sqUp[2] * paperCenterLocalY + sqFwd[2] * paperCenterLocalZ,
+    ];
+    const paperCenterView = mulMat3Vec3(bouquetTurn, paperCenterWorld);
+
+    // Camera zoom: smoothly zooms onto envelope (~3.1x), then zooms into unfolded 3D ASCII paper (~4.4-5.2x responsive!)
+    const paperFocusT = smoothstep(0.46, 0.74, lp) * lf;
+    const focusView = mix3(envOriginView, paperCenterView, paperFocusT);
+    const focusDepth = Math.max(CAMERA_DISTANCE - focusView[2], 2.0);
+    const desiredPaperH = env.paperHalfH * 2 * envScale;
+    const desiredPaperW = env.paperHW * 2 * envScale;
+    const zoomFitH = (this.height * 0.80 * focusDepth) / (this.focal * desiredPaperH);
+    const zoomFitW = (this.width * 0.88 * focusDepth) / (this.focal * desiredPaperW);
+    const targetPaperZoom = clamp(Math.min(zoomFitH, zoomFitW), 2.8, 5.4);
+    const envBaseZoom = clamp(
+      Math.min(
+        (this.height * 0.36 * focusDepth) / (this.focal * env.hh * 2 * envScale),
+        (this.width * 0.52 * focusDepth) / (this.focal * env.hw * 2 * envScale)
+      ),
+      2.3,
+      3.5
+    );
+    const targetLetterZoom = envBaseZoom + (targetPaperZoom - envBaseZoom) * paperFocusT;
+
+    const closeupZoom = Math.pow(CLOSEUP_ZOOM, close * (1 - lf));
+    const letterZoom = Math.pow(targetLetterZoom, lf);
+    const zoom = closeupZoom * letterZoom;
+    const shift = ((1.0 - 1.0 / closeupZoom) / (1.0 - 1.0 / CLOSEUP_ZOOM)) * (1 - lf);
+
+    const giftZoomAdjust = 1.0 - 0.16 * (1 - smoothstep(0.05, 0.22, s));
+    const effectiveZoom = zoom * giftZoomAdjust;
+
     const basePanY = -CENTER_HEIGHT - 0.12 + 0.26 * (1 - smoothstep(0.03, 0.22, s));
     const normalPanX = heroView[0] * shift;
     const normalPanY = basePanY * (1.0 - shift) + heroView[1] * shift;
     const pan = [
-      normalPanX * (1 - lf) + envView[0] * lf,
-      normalPanY * (1 - lf) + envView[1] * lf,
+      normalPanX * (1 - lf) + focusView[0] * lf,
+      normalPanY * (1 - lf) + focusView[1] * lf,
     ];
 
-    // Exact 2D CSS pixel projection of the tucked 3D envelope for 60fps floating label tracking
-    const envDepth = Math.max(CAMERA_DISTANCE - envView[2], 0.5);
-    const envScale = (this.focal * effectiveZoom) / envDepth;
-    const envScreenX = (this.width * 0.5 + envScale * (envView[0] - pan[0])) / this.dpr;
-    const envScreenY = (this.height * 0.5 - envScale * (envView[1] - pan[1])) / this.dpr;
+    // Exact 2D CSS pixel projection of envelope (for pin) AND unfolded 3D paper (for pure typography alignment!)
+    const envDepth = Math.max(CAMERA_DISTANCE - envOriginView[2], 0.5);
+    const envScalePx = (this.focal * effectiveZoom) / envDepth;
+    const envScreenX = (this.width * 0.5 + envScalePx * (envOriginView[0] - pan[0])) / this.dpr;
+    const envScreenY = (this.height * 0.5 - envScalePx * (envOriginView[1] - pan[1])) / this.dpr;
+
+    const paperDepth = Math.max(CAMERA_DISTANCE - paperCenterView[2], 0.5);
+    const paperScalePx = (this.focal * effectiveZoom) / paperDepth;
+    const paperScreenX = (this.width * 0.5 + paperScalePx * (paperCenterView[0] - pan[0])) / this.dpr;
+    const paperScreenY = (this.height * 0.5 - paperScalePx * (paperCenterView[1] - pan[1])) / this.dpr;
+    const paperScreenW = (desiredPaperW * paperScalePx) / this.dpr;
+    const paperScreenH = (desiredPaperH * paperScalePx) / this.dpr;
 
     return {
       lidOpen,
@@ -705,17 +812,36 @@ export class FlowerEngine {
       flyAlpha,
       close: close * (1 - lf),
       letterFocus: lf,
+      letterProgress: lp,
       zoom: effectiveZoom,
       bouquetTurn,
       giftTurn,
       viewTilt,
       pan,
+      envAnim: {
+        frame: envFrame,
+        origin: envOrigin,
+        scale: envScale,
+        flapAngle,
+        paperSlide,
+        unfoldAngle,
+        sealDissolve,
+        envDissolve,
+        paperReadDim,
+      },
       envProjection: {
         x: envScreenX,
         y: envScreenY,
         facingFront: envOutView[2] > -0.18,
         ready: assembleT >= 0.93 && close < 0.45,
         letterFocus: lf,
+        letterProgress: lp,
+        paperRect: {
+          cx: paperScreenX,
+          cy: paperScreenY,
+          w: paperScreenW,
+          h: paperScreenH,
+        },
       },
       flySeconds,
       flyBeat,
@@ -840,6 +966,33 @@ export class FlowerEngine {
         gl.uniform1f(locs.uIntroGlow, INTRO_GLOW);
         gl.bindVertexArray(this.vaos.stamen.vao);
         gl.drawElements(gl.TRIANGLES, this.vaos.stamen.count, gl.UNSIGNED_INT, 0);
+      }
+
+      // Articulated 3D ASCII Envelope, Hinged Flap, Wax Seal & Unfolding Paper Sheet
+      if (state.assembleT >= 0.87) {
+        const ea = state.envAnim;
+        const env = this.sceneData.envelope;
+        const prog = this.progs.envelope;
+        const locs = this.locs.envelope;
+        gl.useProgram(prog);
+        this._setCommonProj(locs, state.bouquetTurn, state);
+        gl.uniformMatrix3fv(locs.uEnvFrame, false, frameToGlMat3(ea.frame));
+        gl.uniform3f(locs.uEnvOrigin, ea.origin[0], ea.origin[1], ea.origin[2]);
+        gl.uniform1f(locs.uEnvHH, env.hh);
+        gl.uniform1f(locs.uEnvHD, env.hd);
+        gl.uniform1f(locs.uFlapAngle, ea.flapAngle);
+        gl.uniform1f(locs.uPaperSlide, ea.paperSlide);
+        gl.uniform1f(locs.uUnfoldAngle, ea.unfoldAngle);
+        gl.uniform1f(locs.uEnvScale, ea.scale);
+        gl.uniform1f(locs.uAssembleT, state.assembleT);
+        gl.uniform1f(locs.uIntroSeconds, INTRO_SECONDS * 1.45);
+        gl.uniform1f(locs.uIntroGlow, INTRO_GLOW);
+        gl.uniform1f(locs.uSealDissolve, ea.sealDissolve);
+        gl.uniform1f(locs.uEnvDissolve, ea.envDissolve);
+        gl.uniform1f(locs.uPaperSlide, ea.paperSlide);
+        gl.uniform1f(locs.uPaperReadDim, ea.paperReadDim);
+        gl.bindVertexArray(this.vaos.envelope.vao);
+        gl.drawElements(gl.TRIANGLES, this.vaos.envelope.count, gl.UNSIGNED_INT, 0);
       }
     }
 
@@ -966,6 +1119,27 @@ export class FlowerEngine {
       gl.uniform1f(locs.uDotSize, dotSize * 1.05);
       gl.bindVertexArray(this.vaos.weavePart.vao);
       gl.drawArrays(gl.POINTS, 0, this.vaos.weavePart.count);
+    }
+
+    // 4D. Native GPU Dissolve Stardust for 3D Wax Seal & Emptied 3D Envelope
+    if (state.envAnim.sealDissolve > 0.001 || state.envAnim.envDissolve > 0.001) {
+      const ea = state.envAnim;
+      const env = this.sceneData.envelope;
+      const prog = this.progs.envPart;
+      const locs = this.locs.envPart;
+      gl.useProgram(prog);
+      this._setCommonProj(locs, state.bouquetTurn, state);
+      gl.uniformMatrix3fv(locs.uEnvFrame, false, frameToGlMat3(ea.frame));
+      gl.uniform3f(locs.uEnvOrigin, ea.origin[0], ea.origin[1], ea.origin[2]);
+      gl.uniform1f(locs.uEnvHH, env.hh);
+      gl.uniform1f(locs.uEnvHD, env.hd);
+      gl.uniform1f(locs.uFlapAngle, ea.flapAngle);
+      gl.uniform1f(locs.uEnvScale, ea.scale);
+      gl.uniform1f(locs.uSealDissolve, ea.sealDissolve);
+      gl.uniform1f(locs.uEnvDissolve, ea.envDissolve);
+      gl.uniform1f(locs.uDotSize, dotSize * 1.15);
+      gl.bindVertexArray(this.vaos.envPart.vao);
+      gl.drawArrays(gl.POINTS, 0, this.vaos.envPart.count);
     }
 
     gl.disable(gl.BLEND);

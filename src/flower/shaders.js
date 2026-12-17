@@ -897,3 +897,234 @@ void main() {
   fragColor = vec4(vColor * (0.9 + 0.35 * core), vAlpha * core);
 }
 `;
+
+// ─── 12. Articulated 3D ASCII Envelope, Hinged Flap, Wax Seal & Unfolding Paper ─
+
+export const ENVELOPE_VS = /* glsl */ `#version 300 es
+precision highp float;
+precision highp int;
+
+layout(location = 0) in vec3 aPos;
+layout(location = 1) in vec3 aNrm;
+layout(location = 2) in vec3 aCol;
+layout(location = 3) in vec4 aMeta; // matId, dissolveAt, partId, paperInnerMask
+
+${COMMON_PROJ}
+
+uniform mat3 uEnvFrame;
+uniform vec3 uEnvOrigin;
+uniform float uEnvHH;
+uniform float uEnvHD;
+uniform float uFlapAngle;
+uniform float uPaperSlide;
+uniform float uUnfoldAngle;
+uniform float uEnvScale;
+
+out vec3 vViewPos;
+out vec3 vViewNrm;
+out vec3 vLocalPos;
+out vec3 vColor;
+out float vDepth;
+out float vDissolve;
+out float vInnerMask;
+flat out int vMatId;
+flat out int vPartId;
+
+void main() {
+  int partId = int(round(aMeta.z));
+  vec3 p = aPos;
+  vec3 n = aNrm;
+
+  if (partId == 1 && uFlapAngle > 0.0001) {
+    // Hinged top triangular flap swings UP & OUTWARD toward viewer around (0, +hh, +hd)
+    vec3 rel = p - vec3(0.0, uEnvHH, uEnvHD);
+    float ca = cos(uFlapAngle);
+    float sa = sin(uFlapAngle);
+    p = vec3(rel.x, ca * rel.y + sa * rel.z, -sa * rel.y + ca * rel.z) + vec3(0.0, uEnvHH, uEnvHD);
+    n = vec3(n.x, ca * n.y + sa * n.z, -sa * n.y + ca * n.z);
+  } else if (partId == 3 || partId == 4) {
+    // Folded letter paper tucked at yBase = +0.30, slides smoothly out & unfolds flat!
+    float zBase = -0.014;
+    if (partId == 4 && uUnfoldAngle > 0.0001) {
+      float ca = cos(uUnfoldAngle);
+      float sa = sin(uUnfoldAngle);
+      vec3 rel = vec3(p.x, p.y, 0.0);
+      p = vec3(rel.x, ca * rel.y - sa * rel.z, sa * rel.y + ca * rel.z + zBase + 0.002);
+      n = vec3(n.x, ca * n.y - sa * n.z, sa * n.y + ca * n.z);
+    } else {
+      p.z += zBase;
+    }
+    p.y += 0.30 + uPaperSlide * 0.58;
+    p.z += uPaperSlide * 0.095;
+  }
+
+  vec3 worldPos = uEnvFrame * (p * uEnvScale) + uEnvOrigin;
+  vec3 worldNrm = normalize(uEnvFrame * n);
+
+  vec3 vp = uTurn * worldPos;
+  vec3 vn = uTurn * worldNrm;
+  float d;
+  gl_Position = projectView(vp, d);
+
+  vViewPos = vp;
+  vViewNrm = vn;
+  vLocalPos = aPos;
+  vColor = aCol;
+  vDepth = d;
+  vDissolve = aMeta.y;
+  vInnerMask = aMeta.w;
+  vMatId = int(round(aMeta.x));
+  vPartId = partId;
+}
+`;
+
+export const ENVELOPE_FS = /* glsl */ `#version 300 es
+precision highp float;
+precision highp int;
+
+in vec3 vViewPos;
+in vec3 vViewNrm;
+in vec3 vLocalPos;
+in vec3 vColor;
+in float vDepth;
+in float vDissolve;
+in float vInnerMask;
+flat in int vMatId;
+flat in int vPartId;
+
+uniform float uCamDist;
+uniform float uAssembleT;
+uniform float uIntroSeconds;
+uniform float uIntroGlow;
+uniform float uSealDissolve;
+uniform float uEnvDissolve;
+uniform float uPaperSlide;
+uniform float uPaperReadDim;
+
+layout(location = 0) out vec4 outColor;
+layout(location = 1) out vec4 outDepthMat;
+
+${COMMON_SHADE}
+
+void main() {
+  // Hide folded paper until envelope flap has begun opening
+  if ((vPartId == 3 || vPartId == 4) && uPaperSlide < 0.012) discard;
+
+  // Appear smoothly with final lilies during bouquet formation
+  float age = 10.0;
+  if (uAssembleT < 1.0) {
+    float jitter = (hash31(floor(vLocalPos * 22.0)) - 0.5) * 0.025;
+    float arrive = clamp(0.91 + jitter, 0.88, 0.985);
+    age = (uAssembleT - arrive) * uIntroSeconds;
+    if (age < 0.0) discard;
+  }
+
+  // Cellular dissolve for Wax Seal (part 2) & Emptied Envelope (parts 0, 1)
+  float disAmount = 0.0;
+  if (vPartId == 2) disAmount = uSealDissolve;
+  else if (vPartId == 0 || vPartId == 1) disAmount = uEnvDissolve;
+
+  float edgeGlow = 0.0;
+  if (disAmount > 0.001) {
+    if (disAmount >= 1.05) discard;
+    float cellNoise = (hash31(floor(vLocalPos * 24.0)) - 0.5) * 0.12;
+    float threshold = clamp(vDissolve + cellNoise, 0.01, 0.99);
+    if (disAmount > threshold) discard;
+    edgeGlow = 1.0 - smoothstep(0.0, 0.15, threshold - disAmount);
+  }
+
+  vec3 baseCol = vColor;
+  // As camera zooms into unfolded 3D ASCII paper, deepen inner field to dark rose-obsidian velvet
+  // so luminous ivory poetry sits crisply on top of the live ASCII texture & glowing rose border!
+  if ((vPartId == 3 || vPartId == 4) && uPaperReadDim > 0.001) {
+    vec3 velvet = vec3(0.095, 0.052, 0.080);
+    baseCol = mix(baseCol, velvet, vInnerMask * uPaperReadDim * 0.94);
+  }
+
+  float glint;
+  vec3 col = shadeBouquet(vViewPos, vViewNrm, baseCol, vMatId, uCamDist, glint);
+
+  if (uAssembleT < 1.0) {
+    float fresh = exp(-age / uIntroGlow);
+    col = mix(col, INTRO_FLASH, 0.70 * fresh);
+  }
+  if (edgeGlow > 0.001) {
+    vec3 glowTint = mix(INTRO_FLASH, DUST_COL, smoothstep(0.25, 0.95, edgeGlow));
+    col = mix(col, glowTint * 1.4, edgeGlow * 0.92);
+  }
+
+  outColor = vec4(clamp(col * 0.5, 0.0, 1.0), glint);
+  outDepthMat = packDepthMat(vDepth, vMatId);
+}
+`;
+
+// ─── 13. GPU Dissolve Stardust for 3D Wax Seal & Emptied Envelope ────────────
+
+export const ENV_PARTICLE_VS = /* glsl */ `#version 300 es
+precision highp float;
+precision highp int;
+
+layout(location = 0) in vec3 aOrigin;
+layout(location = 1) in vec3 aColor;
+layout(location = 2) in vec4 aParams; // disAt, swirlAng, radSpeed, liftSpeed
+layout(location = 3) in float aPart;
+
+${COMMON_PROJ}
+
+uniform mat3 uEnvFrame;
+uniform vec3 uEnvOrigin;
+uniform float uEnvHH;
+uniform float uEnvHD;
+uniform float uFlapAngle;
+uniform float uEnvScale;
+uniform float uSealDissolve;
+uniform float uEnvDissolve;
+uniform float uDotSize;
+
+out vec3 vColor;
+out float vAlpha;
+
+void main() {
+  int partId = int(round(aPart));
+  float dis = (partId == 2) ? uSealDissolve : uEnvDissolve;
+  float age = (dis - aParams.x) * 1.35;
+  if (age <= 0.0 || age >= 1.0 || dis <= 0.001) {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    gl_PointSize = 0.0;
+    vAlpha = 0.0;
+    return;
+  }
+
+  vec3 p = aOrigin;
+  if (partId == 1 && uFlapAngle > 0.0001) {
+    vec3 rel = p - vec3(0.0, uEnvHH, uEnvHD);
+    float ca = cos(uFlapAngle);
+    float sa = sin(uFlapAngle);
+    p = vec3(rel.x, ca * rel.y + sa * rel.z, -sa * rel.y + ca * rel.z) + vec3(0.0, uEnvHH, uEnvHD);
+  }
+
+  float swirl = aParams.y + age * 4.4;
+  float expand = sin(3.14159265 * pow(age, 0.78)) * aParams.z * 0.65;
+  p += vec3(
+    cos(swirl) * expand,
+    age * aParams.w * 0.68,
+    sin(swirl) * expand * 0.5 + age * 0.14
+  );
+
+  vec3 worldPos = uEnvFrame * (p * uEnvScale) + uEnvOrigin;
+  vec3 viewPos = uTurn * worldPos;
+  float depth = max(uCamDist - viewPos.z, 0.5);
+  float xClip = uProjScale.x * (viewPos.x - uPan.x);
+  float yClip = uProjScale.y * (viewPos.y - uPan.y);
+  gl_Position = vec4(xClip / depth, yClip / depth, 0.0, 1.0);
+
+  const vec3 DUST = vec3(150.0, 226.0, 255.0) / 255.0;
+  const vec3 SPARK = vec3(1.0, 0.88, 0.95);
+  vec3 c = mix(aColor, SPARK, smoothstep(0.0, 0.22, age));
+  c = mix(c, DUST, smoothstep(0.18, 0.68, age) * 0.88);
+  vColor = c;
+
+  vAlpha = smoothstep(0.0, 0.07, age) * (1.0 - smoothstep(0.65, 1.0, age));
+  gl_PointSize = clamp(uDotSize * (1.15 - 0.35 * age) * (15.5 / depth), 1.5, 8.5);
+}
+`;
