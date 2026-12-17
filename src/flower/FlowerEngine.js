@@ -135,6 +135,7 @@ export class FlowerEngine {
     this.targetDragYaw = 0;
     this.elapsed = 0;
     this.postAssembleTime = 0;
+    this.butterflyOrbitTime = 0;
     this.lastFrameTs = 0;
     this.lastHudTs = 0;
     this.rafId = null;
@@ -525,6 +526,7 @@ export class FlowerEngine {
     this.scroll = 0;
     this.targetScroll = 0;
     this.postAssembleTime = 0;
+    this.butterflyOrbitTime = 0;
     this.dragYaw = 0;
     this.targetDragYaw = 0;
     this.letterMode = false;
@@ -602,7 +604,7 @@ export class FlowerEngine {
       this.targetLetterProgress = 0;
     }
 
-    // Continuous living motion once full bouquet is assembled & bloomed (pauses smoothly while hovering pin or reading letter)
+    // Bouquet rotation pauses smoothly while hovering letter pin or reading the letter
     const hoverSlow = this.hoverPause ? 0.08 : 1.0;
     const orbitWeight =
       smoothstep(0.76, 0.86, this.scroll) *
@@ -612,6 +614,14 @@ export class FlowerEngine {
       this.postAssembleTime += dt * orbitWeight;
     } else if (this.scroll < 0.10) {
       this.postAssembleTime *= Math.exp(-4.0 * dt);
+    }
+
+    // Butterfly ALWAYS keeps flying & orbiting smoothly — even when bouquet pauses or while reading the letter!
+    const flyLiveWeight = smoothstep(0.32, 0.40, this.scroll);
+    if (flyLiveWeight > 0.001) {
+      this.butterflyOrbitTime += dt * flyLiveWeight;
+    } else if (this.scroll < 0.10) {
+      this.butterflyOrbitTime *= Math.exp(-4.0 * dt);
     }
 
     if (this.onTelemetry && now - this.lastHudTs > 50) {
@@ -684,15 +694,14 @@ export class FlowerEngine {
 
     // Butterfly flight time:
     // - Spirals UP from bottom-left (-4..0s) as wrapping paper weaves (s: 0.15 -> 0.33)
-    // - Orbits smoothly overhead as stems, leaves, roses, and lilies grow (s: 0.33 -> 0.82)
-    // - Continues live orbiting seamlessly forever
+    // - Continuously orbits above the bouquet FOREVER (even when bouquet pauses on hover or during letter reading!)
     let flySeconds;
     if (s < 0.33) {
       const f = smoothstep(0.15, 0.33, s);
       flySeconds = (f - 1.0) * INTRO_SECONDS;
     } else {
-      const orbitProgress = smoothstep(0.33, 0.82, s) * LOOP_SECONDS * 0.92;
-      flySeconds = orbitProgress + this.postAssembleTime;
+      const scrollOrbit = smoothstep(0.33, 0.82, s) * LOOP_SECONDS * 0.45;
+      flySeconds = scrollOrbit + this.butterflyOrbitTime;
     }
     const flyBeat = Math.sin(
       (BUTTERFLY_FLAPS * TAU * (this.elapsed * 0.92)) / LOOP_SECONDS
