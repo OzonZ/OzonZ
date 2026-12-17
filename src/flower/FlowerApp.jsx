@@ -66,7 +66,19 @@ export default function FlowerApp() {
       const p = clamp(window.scrollY / maxScroll, 0, 1);
       engine.setScroll(p);
     };
-    syncScroll();
+
+    // Optional query parameter ?p=0.0..1.0 to start at a specific scroll stage
+    const params = new URLSearchParams(window.location.search);
+    const initialP = parseFloat(params.get('p') ?? '');
+    if (!Number.isNaN(initialP) && runwayRef.current) {
+      const clampedP = clamp(initialP, 0, 1);
+      const maxScroll = Math.max(runwayRef.current.offsetHeight - window.innerHeight, 1);
+      window.scrollTo(0, Math.round(clampedP * maxScroll));
+      engine.scroll = clampedP;
+      engine.targetScroll = clampedP;
+    } else {
+      syncScroll();
+    }
     window.addEventListener('scroll', syncScroll, { passive: true });
 
     // Cancel auto-cinema immediately on manual wheel / touch input
@@ -186,7 +198,7 @@ export default function FlowerApp() {
         )}
 
         {/* Screen 1 Poetic Header */}
-        {heroFade > 0.004 && (
+        {!webglError && heroFade > 0.004 && (
           <header
             className="fl-hero"
             style={{

@@ -87,6 +87,7 @@ vec4 packDepthMat(float depth, int matId) {
 
 export const STATIC_VS = /* glsl */ `#version 300 es
 precision highp float;
+precision highp int;
 
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec3 aNrm;
@@ -120,6 +121,7 @@ void main() {
 
 export const STATIC_FS = /* glsl */ `#version 300 es
 precision highp float;
+precision highp int;
 
 in vec3 vViewPos;
 in vec3 vViewNrm;
@@ -164,6 +166,7 @@ void main() {
 
 export const GIFT_VS = /* glsl */ `#version 300 es
 precision highp float;
+precision highp int;
 
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec3 aNrm;
@@ -218,6 +221,7 @@ void main() {
 
 export const GIFT_FS = /* glsl */ `#version 300 es
 precision highp float;
+precision highp int;
 
 in vec3 vViewPos;
 in vec3 vViewNrm;
@@ -261,6 +265,7 @@ void main() {
 
 export const LILY_PETAL_VS = /* glsl */ `#version 300 es
 precision highp float;
+precision highp int;
 
 layout(location = 0) in vec4 aMeta;  // lilyIdx, rowIdx, s, phi
 layout(location = 1) in vec4 aShape; // across, lift, tiltV, tiltS
@@ -343,6 +348,7 @@ void main() {
 
 export const LILY_PETAL_FS = /* glsl */ `#version 300 es
 precision highp float;
+precision highp int;
 
 in vec3 vViewPos;
 in vec3 vViewNrm;
@@ -398,6 +404,7 @@ void main() {
 
 export const STAMEN_VS = /* glsl */ `#version 300 es
 precision highp float;
+precision highp int;
 
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec3 aNrm;
@@ -446,6 +453,7 @@ void main() {
 
 export const BUTTERFLY_VS = /* glsl */ `#version 300 es
 precision highp float;
+precision highp int;
 
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec3 aNrm;
@@ -500,6 +508,7 @@ void main() {
 
 export const BUTTERFLY_FS = /* glsl */ `#version 300 es
 precision highp float;
+precision highp int;
 
 in vec3 vViewPos;
 in vec3 vViewNrm;
@@ -539,6 +548,7 @@ void main() {
 
 export const RESOLVE_FS = /* glsl */ `#version 300 es
 precision highp float;
+precision highp int;
 
 uniform sampler2D uHiColor;
 uniform sampler2D uHiDepthMat;
@@ -602,6 +612,7 @@ void main() {
 
 export const ASCII_POST_FS = /* glsl */ `#version 300 es
 precision highp float;
+precision highp int;
 
 uniform sampler2D uCellColor;
 uniform sampler2D uCellDepthMat;
