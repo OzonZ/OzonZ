@@ -328,7 +328,7 @@ body::-webkit-scrollbar {
   cursor: pointer;
   z-index: 8;
   will-change: transform, opacity;
-  transition: opacity 0.3s ease;
+  transition: opacity 0.12s linear;
 }
 
 .fl-pin-dot {

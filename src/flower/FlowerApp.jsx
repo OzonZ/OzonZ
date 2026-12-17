@@ -95,19 +95,19 @@ export default function FlowerApp() {
       const vw = window.innerWidth;
       const vh = window.innerHeight;
 
-      // 1. Update 3D-tracked floating "The Letter to my Lover" pin (imperative DOM, no React reset!)
+      // 1. Update 3D-tracked floating "The Letter to my Lover" pin — ONLY visible while envelope faces viewer, smoothly fading out when behind bouquet!
       const el = letterPinRef.current;
       if (el) {
-        const show = proj.ready && proj.letterFocus < 0.08;
-        if (!show) {
+        const vis = proj.ready && proj.letterFocus < 0.08 ? (proj.visibility ?? 0) : 0;
+        if (vis <= 0.01) {
           el.style.opacity = '0';
           el.style.pointerEvents = 'none';
         } else {
           const clampedX = clamp(proj.x, 36, Math.max(36, vw - 260));
           const clampedY = clamp(proj.y, 76, vh - 110);
           el.style.transform = `translate3d(${clampedX.toFixed(1)}px, ${clampedY.toFixed(1)}px, 0)`;
-          el.style.opacity = proj.facingFront ? '1' : '0.72';
-          el.style.pointerEvents = 'auto';
+          el.style.opacity = vis.toFixed(3);
+          el.style.pointerEvents = vis > 0.25 ? 'auto' : 'none';
         }
       }
 

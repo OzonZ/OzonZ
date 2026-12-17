@@ -832,7 +832,8 @@ export class FlowerEngine {
       envProjection: {
         x: envScreenX,
         y: envScreenY,
-        facingFront: envOutView[2] > -0.18,
+        facingFront: envOutView[2] > 0.14,
+        visibility: smoothstep(0.08, 0.42, envOutView[2]),
         ready: assembleT >= 0.93 && close < 0.45,
         letterFocus: lf,
         letterProgress: lp,
