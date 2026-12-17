@@ -47,8 +47,10 @@ async function loadCloudSignature() {
   }
 }
 
+const IS_DRY_RUN = typeof window !== 'undefined' && window.location.search.includes('nosave');
+
 async function saveCloudSignature(payload) {
-  if (!db) return;
+  if (!db || IS_DRY_RUN) return;
   try {
     // Quantize points to 3 decimals so Firestore document stays compact & crisp
     const compact = payload.strokes.map((stroke) =>
@@ -129,8 +131,7 @@ export default function BrideSignaturePad({ visible, opacity, liftPx }) {
 
   const [strokes, setStrokes] = useState(() => {
     const local = loadLocalSignature();
-    strokesRef.current = local ? local.strokes : [];
-    return strokesRef.current;
+    return local ? local.strokes : [];
   });
   const [sealed, setSealed] = useState(() => {
     const local = loadLocalSignature();
@@ -138,13 +139,19 @@ export default function BrideSignaturePad({ visible, opacity, liftPx }) {
   });
   const [justSealed, setJustSealed] = useState(false);
 
+  // Sync ref & redraw canvas whenever strokes, sealed state, or visibility changes
+  useEffect(() => {
+    strokesRef.current = strokes;
+    drawStrokes(canvasRef.current, strokes, sealed);
+  }, [strokes, sealed, visible]);
+
   // Sync with cloud signature on mount so signature stays across devices too
   useEffect(() => {
+    if (IS_DRY_RUN) return undefined;
     let cancelled = false;
     loadCloudSignature().then((cloud) => {
       if (cancelled || !cloud) return;
       const local = loadLocalSignature();
-      // Prefer sealed cloud signature if local is empty or unsealed
       if (!local || (!local.sealed && cloud.sealed)) {
         strokesRef.current = cloud.strokes;
         setStrokes(cloud.strokes);
@@ -156,11 +163,6 @@ export default function BrideSignaturePad({ visible, opacity, liftPx }) {
       cancelled = true;
     };
   }, []);
-
-  // Re-render canvas whenever strokes, sealed state, or visibility/size changes
-  useEffect(() => {
-    drawStrokes(canvasRef.current, strokes, sealed);
-  }, [strokes, sealed, visible]);
 
   useEffect(() => {
     const onResize = () => drawStrokes(canvasRef.current, strokesRef.current, sealed);

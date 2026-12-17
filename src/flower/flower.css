@@ -492,7 +492,7 @@ body::-webkit-scrollbar {
 .fl-paper-text-inner {
   width: 100%;
   height: 100%;
-  padding: clamp(0.85rem, 2.2vh, 1.55rem) clamp(0.95rem, 2.6vw, 1.85rem);
+  padding: clamp(0.75rem, 1.9vh, 1.35rem) clamp(0.85rem, 2.3vw, 1.65rem);
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -502,19 +502,19 @@ body::-webkit-scrollbar {
 
 .fl-paper-eyebrow {
   font-family: 'JetBrains Mono', monospace;
-  font-size: clamp(0.58rem, 0.95vw, 0.70rem);
+  font-size: clamp(0.56rem, 0.9vw, 0.68rem);
   letter-spacing: 0.20em;
   color: rgba(150, 226, 255, 0.82);
-  margin-bottom: 0.45rem;
+  margin-bottom: 0.35rem;
 }
 
 .fl-paper-heading {
-  margin: 0 0 clamp(0.75rem, 2vh, 1.2rem);
+  margin: 0 0 clamp(0.55rem, 1.5vh, 0.95rem);
   font-family: 'Cormorant Garamond', Georgia, serif;
   font-weight: 500;
   font-style: italic;
-  font-size: clamp(1.85rem, 4.1vw, 2.85rem);
-  line-height: 1.05;
+  font-size: clamp(1.75rem, 3.8vw, 2.65rem);
+  line-height: 1.04;
   color: #fff6fa;
   text-shadow:
     0 0 28px rgba(250, 98, 168, 0.38),
@@ -524,10 +524,10 @@ body::-webkit-scrollbar {
 .fl-paper-body {
   display: flex;
   flex-direction: column;
-  gap: clamp(0.55rem, 1.45vh, 0.92rem);
+  gap: clamp(0.42rem, 1.1vh, 0.72rem);
   font-family: 'Cormorant Garamond', Georgia, serif;
-  font-size: clamp(0.92rem, 1.65vw, 1.18rem);
-  line-height: 1.55;
+  font-size: clamp(0.88rem, 1.5vw, 1.10rem);
+  line-height: 1.48;
   letter-spacing: 0.015em;
   color: rgba(255, 238, 245, 0.94);
 }
@@ -539,32 +539,227 @@ body::-webkit-scrollbar {
 .fl-paper-plea {
   font-style: italic;
   color: #ffd8e8;
-  margin-top: 0.15rem;
+  margin-top: 0.1rem;
 }
 
-/* Bottom-Left Signature: dear Omim / -Non */
-.fl-paper-sign {
+/* ─── Bottom Footer: Left = dear Omim / -Non | Right = Bride Consent Signature ─── */
+
+.fl-paper-footer {
   margin-top: auto;
-  padding-top: clamp(0.75rem, 2vh, 1.25rem);
-  align-self: flex-start;
+  padding-top: clamp(0.65rem, 1.6vh, 1.1rem);
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.85rem;
+  width: 100%;
+}
+
+.fl-paper-sign {
   text-align: left;
+  flex-shrink: 0;
 }
 
 .fl-sign-dear {
   font-family: 'Cormorant Garamond', Georgia, serif;
   font-style: italic;
-  font-size: clamp(1.08rem, 1.9vw, 1.38rem);
+  font-size: clamp(1.04rem, 1.8vw, 1.32rem);
   color: #fff4f8;
   letter-spacing: 0.03em;
   line-height: 1.22;
 }
 
 .fl-sign-from {
-  margin-top: 0.18rem;
+  margin-top: 0.16rem;
   font-family: 'JetBrains Mono', monospace;
-  font-size: clamp(0.74rem, 1.2vw, 0.88rem);
+  font-size: clamp(0.72rem, 1.15vw, 0.86rem);
   letter-spacing: 0.14em;
   color: rgba(150, 226, 255, 0.90);
+}
+
+/* ─── Cute Persistent Bride Consent Signature Pad (Bottom-Right) ─── */
+
+.fl-bride-consent {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.30rem;
+  will-change: transform, opacity;
+}
+
+.fl-bride-label {
+  font-family: 'Mali', 'Cormorant Garamond', sans-serif;
+  font-size: clamp(0.64rem, 1.05vw, 0.76rem);
+  font-weight: 500;
+  color: rgba(255, 214, 232, 0.92);
+  letter-spacing: 0.02em;
+  text-align: right;
+  white-space: nowrap;
+  text-shadow: 0 0 14px rgba(250, 98, 168, 0.42);
+}
+
+.fl-sig-box {
+  position: relative;
+  width: clamp(148px, 24vw, 206px);
+  height: clamp(54px, 8.2vh, 72px);
+  border-radius: 9px;
+  background: rgba(255, 224, 238, 0.055);
+  border: 1px dashed rgba(255, 196, 222, 0.36);
+  box-shadow:
+    inset 0 0 18px rgba(250, 98, 168, 0.08),
+    0 4px 18px rgba(0, 0, 0, 0.35);
+  overflow: visible;
+  transition: border-color 0.25s ease, box-shadow 0.25s ease, background 0.25s ease;
+}
+
+.fl-sig-box:hover:not(.is-sealed) {
+  border-color: rgba(150, 226, 255, 0.62);
+  background: rgba(255, 228, 242, 0.08);
+}
+
+.fl-sig-box.is-sealed {
+  border-style: solid;
+  border-color: rgba(250, 98, 168, 0.56);
+  background: rgba(250, 98, 168, 0.075);
+  box-shadow:
+    inset 0 0 22px rgba(250, 98, 168, 0.14),
+    0 0 24px rgba(250, 98, 168, 0.22);
+}
+
+.fl-sig-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: crosshair;
+  border-radius: 8px;
+}
+
+.fl-sig-box.is-sealed .fl-sig-canvas {
+  cursor: default;
+}
+
+.fl-sig-placeholder {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'Mali', sans-serif;
+  font-size: clamp(0.62rem, 0.95vw, 0.72rem);
+  color: rgba(255, 220, 236, 0.36);
+  pointer-events: none;
+  user-select: none;
+}
+
+.fl-sig-baseline {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 11px;
+  height: 1px;
+  background: linear-gradient(
+    to right,
+    transparent,
+    rgba(255, 214, 232, 0.28) 18%,
+    rgba(255, 214, 232, 0.28) 82%,
+    transparent
+  );
+  pointer-events: none;
+}
+
+.fl-sig-footer {
+  min-height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.fl-sig-hint {
+  font-family: 'Mali', 'JetBrains Mono', sans-serif;
+  font-size: clamp(0.54rem, 0.85vw, 0.64rem);
+  color: rgba(150, 226, 255, 0.68);
+  letter-spacing: 0.03em;
+}
+
+.fl-sig-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.36rem;
+}
+
+.fl-sig-btn {
+  appearance: none;
+  background: rgba(16, 10, 16, 0.78);
+  border: 1px solid rgba(255, 220, 236, 0.24);
+  border-radius: 999px;
+  padding: 0.16rem 0.56rem;
+  font-family: 'Mali', 'JetBrains Mono', sans-serif;
+  font-size: 0.64rem;
+  color: rgba(255, 232, 242, 0.82);
+  cursor: pointer;
+  transition: border-color 0.2s ease, background 0.2s ease, color 0.2s ease, transform 0.15s ease;
+}
+
+.fl-sig-btn:hover {
+  border-color: rgba(255, 220, 236, 0.55);
+  color: #ffffff;
+}
+
+.fl-sig-btn.is-primary {
+  border-color: rgba(250, 98, 168, 0.65);
+  background: rgba(214, 14, 100, 0.36);
+  color: #ffe8f3;
+  box-shadow: 0 0 14px rgba(250, 98, 168, 0.32);
+}
+
+.fl-sig-btn.is-primary:hover {
+  background: rgba(250, 98, 168, 0.52);
+  transform: translateY(-1px);
+}
+
+.fl-sig-confirmed {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: clamp(0.54rem, 0.84vw, 0.64rem);
+  letter-spacing: 0.08em;
+  color: #ffb8d9;
+  text-shadow: 0 0 12px rgba(250, 98, 168, 0.55);
+  white-space: nowrap;
+}
+
+/* Cute floating heart-sparkle burst upon sealing consent */
+.fl-sig-burst {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.fl-sig-burst span {
+  position: absolute;
+  bottom: 45%;
+  font-size: 0.88rem;
+  color: #ff9ec9;
+  text-shadow: 0 0 10px rgba(250, 98, 168, 0.9);
+  animation: fl-sig-float 1.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.fl-sig-burst span:nth-child(1) { left: 12%; animation-delay: 0s; }
+.fl-sig-burst span:nth-child(2) { left: 30%; color: #96e2ff; animation-delay: 0.08s; }
+.fl-sig-burst span:nth-child(3) { left: 50%; font-size: 1.05rem; animation-delay: 0.04s; }
+.fl-sig-burst span:nth-child(4) { left: 70%; color: #96e2ff; animation-delay: 0.12s; }
+.fl-sig-burst span:nth-child(5) { left: 86%; animation-delay: 0.06s; }
+
+@keyframes fl-sig-float {
+  0% {
+    transform: translateY(6px) scale(0.5);
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-56px) scale(1.15);
+    opacity: 0;
+  }
 }
 
 .fl-letter-cue,
@@ -580,11 +775,18 @@ body::-webkit-scrollbar {
     padding: 0.38rem 0.68rem;
   }
   .fl-paper-text-inner {
-    padding: 0.65rem 0.78rem;
+    padding: 0.58rem 0.68rem;
   }
   .fl-paper-body {
+    gap: 0.38rem;
+    line-height: 1.40;
+  }
+  .fl-paper-footer {
     gap: 0.5rem;
-    line-height: 1.44;
+  }
+  .fl-sig-box {
+    width: 142px;
+    height: 52px;
   }
 }
 
