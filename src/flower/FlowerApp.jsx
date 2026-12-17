@@ -190,7 +190,7 @@ export default function FlowerApp() {
         {webglError && (
           <div className="fl-fallback">
             <h1 className="fl-title">present to you</h1>
-            <p className="fl-subtitle">please forgive me whatever you do</p>
+            <p className="fl-subtitle">please forgive me whatever I do</p>
             <p style={{ marginTop: '1.2rem', fontSize: '0.78rem', opacity: 0.6 }}>
               {webglError}
             </p>
@@ -209,14 +209,14 @@ export default function FlowerApp() {
           >
             <span className="fl-eyebrow">for you</span>
             <h1 className="fl-title">present to you</h1>
-            <p className="fl-subtitle">please forgive me whatever you do</p>
+            <p className="fl-subtitle">please forgive me whatever I do</p>
           </header>
         )}
 
         {/* Whispered Closing Line at Full Bloom */}
         {closingOpacity > 0.01 && (
           <div className="fl-caption" style={{ opacity: closingOpacity }}>
-            please forgive me whatever you do
+            please forgive me whatever I do
           </div>
         )}
 
