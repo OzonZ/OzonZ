@@ -152,7 +152,7 @@ export default function BrideSignaturePad({
       onWheel={(e) => e.stopPropagation()}
       onTouchStart={(e) => e.stopPropagation()}
     >
-      <div className="fl-bride-label">เซ็นยินยอมเป็นเจ้าสาวของ Non ♡</div>
+      <div className="fl-bride-label">sign to be Non&apos;s bride ♡</div>
 
       <div
         className={`fl-sig-box ${sealed ? 'is-sealed' : ''} ${justSealed ? 'is-sparkling' : ''}`}
@@ -169,7 +169,7 @@ export default function BrideSignaturePad({
 
         {!hasInk && (
           <span className="fl-sig-placeholder" aria-hidden="true">
-            เซ็นตรงนี้ได้เลย ♡
+            sign here ♡
           </span>
         )}
 
@@ -192,18 +192,18 @@ export default function BrideSignaturePad({
         ) : hasInk ? (
           <div className="fl-sig-actions">
             <button type="button" className="fl-sig-btn" onClick={handleClear}>
-              ลบ
+              clear
             </button>
             <button
               type="button"
               className="fl-sig-btn is-primary"
               onClick={handleSeal}
             >
-              ยินยอม ♡
+              i do ♡
             </button>
           </div>
         ) : (
-          <span className="fl-sig-hint">วาดลายเซ็นด้วยนิ้วหรือเมาส์</span>
+          <span className="fl-sig-hint">draw with finger or mouse</span>
         )}
       </div>
     </div>

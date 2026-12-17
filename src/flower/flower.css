@@ -587,11 +587,12 @@ body::-webkit-scrollbar {
 }
 
 .fl-bride-label {
-  font-family: 'Mali', 'Cormorant Garamond', sans-serif;
-  font-size: clamp(0.64rem, 1.05vw, 0.76rem);
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-style: italic;
+  font-size: clamp(0.84rem, 1.35vw, 1.02rem);
   font-weight: 500;
-  color: rgba(255, 214, 232, 0.92);
-  letter-spacing: 0.02em;
+  color: rgba(255, 218, 235, 0.94);
+  letter-spacing: 0.03em;
   text-align: right;
   white-space: nowrap;
   text-shadow: 0 0 14px rgba(250, 98, 168, 0.42);
@@ -644,8 +645,10 @@ body::-webkit-scrollbar {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-family: 'Mali', sans-serif;
-  font-size: clamp(0.62rem, 0.95vw, 0.72rem);
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-style: italic;
+  font-size: clamp(0.82rem, 1.25vw, 0.96rem);
+  letter-spacing: 0.04em;
   color: rgba(255, 220, 236, 0.36);
   pointer-events: none;
   user-select: none;
@@ -675,10 +678,10 @@ body::-webkit-scrollbar {
 }
 
 .fl-sig-hint {
-  font-family: 'Mali', 'JetBrains Mono', sans-serif;
-  font-size: clamp(0.54rem, 0.85vw, 0.64rem);
-  color: rgba(150, 226, 255, 0.68);
-  letter-spacing: 0.03em;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: clamp(0.54rem, 0.82vw, 0.62rem);
+  color: rgba(150, 226, 255, 0.72);
+  letter-spacing: 0.06em;
 }
 
 .fl-sig-actions {
@@ -692,10 +695,11 @@ body::-webkit-scrollbar {
   background: rgba(16, 10, 16, 0.78);
   border: 1px solid rgba(255, 220, 236, 0.24);
   border-radius: 999px;
-  padding: 0.16rem 0.56rem;
-  font-family: 'Mali', 'JetBrains Mono', sans-serif;
-  font-size: 0.64rem;
-  color: rgba(255, 232, 242, 0.82);
+  padding: 0.18rem 0.62rem;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.62rem;
+  letter-spacing: 0.06em;
+  color: rgba(255, 232, 242, 0.84);
   cursor: pointer;
   transition: border-color 0.2s ease, background 0.2s ease, color 0.2s ease, transform 0.15s ease;
 }
