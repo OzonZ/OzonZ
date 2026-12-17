@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FlowerEngine } from './FlowerEngine';
+import LetterExperience from './LetterExperience';
 import { clamp, smoothstep } from './math';
 import './flower.css';
 
@@ -17,11 +18,15 @@ export default function FlowerApp() {
   const runwayRef = useRef(null);
   const canvasRef = useRef(null);
   const engineRef = useRef(null);
+  const letterPinRef = useRef(null);
   const dragRef = useRef({ active: false, lastX: 0 });
   const autoScrollRafRef = useRef(null);
 
   const [webglError, setWebglError] = useState(null);
   const [autoPlaying, setAutoPlaying] = useState(false);
+  const [letterOpen, setLetterOpen] = useState(false);
+  const [letterInitP, setLetterInitP] = useState(0);
+  const [letterZoomReady, setLetterZoomReady] = useState(0);
   const [hud, setHud] = useState({
     scroll: 0,
     rotationDeg: 30,
@@ -39,16 +44,78 @@ export default function FlowerApp() {
     if (engineRef.current) engineRef.current.setAutoCinema(false);
   }, []);
 
+  const openLetter = useCallback(
+    (startP = 0) => {
+      stopAutoPlay();
+      setLetterInitP(startP);
+      setLetterOpen(true);
+      if (engineRef.current) {
+        engineRef.current.setLetterMode(true);
+      }
+    },
+    [stopAutoPlay]
+  );
+
+  const closeLetter = useCallback(() => {
+    setLetterOpen(false);
+    if (engineRef.current) {
+      engineRef.current.setLetterMode(false);
+    }
+  }, []);
+
+  // Lock background page scroll while reading the scroll-driven letter overlay
+  useEffect(() => {
+    if (letterOpen) {
+      document.documentElement.style.overflowY = 'hidden';
+      document.body.style.overflowY = 'hidden';
+    } else {
+      document.documentElement.style.overflowY = '';
+      document.body.style.overflowY = '';
+    }
+    return () => {
+      document.documentElement.style.overflowY = '';
+      document.body.style.overflowY = '';
+    };
+  }, [letterOpen]);
+
   // Initialize WebGL2 engine
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return undefined;
 
+    let lastZoomReported = -1;
+    const onEnvelopeProject = (proj) => {
+      const el = letterPinRef.current;
+      if (el) {
+        const show = proj.ready && proj.letterFocus < 0.08;
+        if (!show) {
+          el.style.opacity = '0';
+          el.style.pointerEvents = 'none';
+        } else {
+          const vw = window.innerWidth;
+          const vh = window.innerHeight;
+          const clampedX = clamp(proj.x, 120, vw - 120);
+          const clampedY = clamp(proj.y, 84, vh - 110);
+          el.style.transform = `translate3d(${clampedX.toFixed(1)}px, ${clampedY.toFixed(1)}px, 0)`;
+          el.style.opacity = proj.facingFront ? '1' : '0.42';
+          el.style.pointerEvents = 'auto';
+        }
+      }
+      if (Math.abs(proj.letterFocus - lastZoomReported) > 0.015) {
+        lastZoomReported = proj.letterFocus;
+        setLetterZoomReady(proj.letterFocus);
+      }
+    };
+
     let engine;
     try {
-      engine = new FlowerEngine(canvas, (telemetry) => {
-        setHud(telemetry);
-      });
+      engine = new FlowerEngine(
+        canvas,
+        (telemetry) => {
+          setHud(telemetry);
+        },
+        onEnvelopeProject
+      );
       engineRef.current = engine;
       engine.start();
     } catch (err) {
@@ -79,10 +146,11 @@ export default function FlowerApp() {
       engine.resetToStart();
     };
 
-    // Optional query parameter ?p=0.0..1.0 to start at a specific scroll stage
     const params = new URLSearchParams(window.location.search);
     const hasExplicitP = params.has('p');
     const initialP = parseFloat(params.get('p') ?? '');
+    const hasExplicitLetter = params.has('letter');
+    const initialLetterP = parseFloat(params.get('letter') ?? '');
     let resetRaf1 = null;
     let resetRaf2 = null;
 
@@ -92,21 +160,28 @@ export default function FlowerApp() {
       window.scrollTo(0, Math.round(clampedP * maxScroll));
       engine.scroll = clampedP;
       engine.targetScroll = clampedP;
+      if (hasExplicitLetter && !Number.isNaN(initialLetterP)) {
+        const lp = clamp(initialLetterP, 0, 1);
+        setLetterInitP(lp);
+        setLetterOpen(true);
+        engine.setLetterMode(true);
+        engine.letterFocus = 1;
+        setLetterZoomReady(1);
+      }
     } else {
       forceTop();
-      // Guard against delayed browser scroll restoration after DOMContentLoaded / load
       resetRaf1 = requestAnimationFrame(() => {
         forceTop();
         resetRaf2 = requestAnimationFrame(forceTop);
       });
     }
 
+    const mountTime = performance.now();
     const onBeforeUnload = () => {
       if (!hasExplicitP) {
         window.scrollTo(0, 0);
       }
     };
-    const mountTime = performance.now();
     const onPageShow = (e) => {
       if (!hasExplicitP && (e.persisted || performance.now() - mountTime < 600)) {
         forceTop();
@@ -117,7 +192,6 @@ export default function FlowerApp() {
     window.addEventListener('beforeunload', onBeforeUnload);
     window.addEventListener('pageshow', onPageShow);
 
-    // Cancel auto-cinema immediately on manual wheel / touch input
     const onManualInput = () => {
       if (autoScrollRafRef.current !== null) {
         cancelAnimationFrame(autoScrollRafRef.current);
@@ -147,7 +221,6 @@ export default function FlowerApp() {
     };
   }, []);
 
-  // Auto-cinema smooth scroll driver
   const startAutoPlay = useCallback(() => {
     const runway = runwayRef.current;
     if (!runway) return;
@@ -163,7 +236,6 @@ export default function FlowerApp() {
     if (engineRef.current) engineRef.current.setAutoCinema(true);
 
     let lastTs = performance.now();
-    // Smooth ~22 second cinematic glide so empty cone spin + stems + roses + lilies + closeup all shine
     const speedPerSec = maxScroll / 22.0;
 
     const step = (now) => {
@@ -183,19 +255,20 @@ export default function FlowerApp() {
   }, [stopAutoPlay]);
 
   const handleReplay = useCallback(() => {
+    closeLetter();
     stopAutoPlay();
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, [stopAutoPlay]);
+  }, [closeLetter, stopAutoPlay]);
 
-  // Pointer drag to orbit horizontally
   const handlePointerDown = (e) => {
+    if (letterOpen) return;
     dragRef.current.active = true;
     dragRef.current.lastX = e.clientX;
     e.currentTarget.setPointerCapture?.(e.pointerId);
   };
 
   const handlePointerMove = (e) => {
-    if (!dragRef.current.active || !engineRef.current) return;
+    if (!dragRef.current.active || !engineRef.current || letterOpen) return;
     const dx = e.clientX - dragRef.current.lastX;
     dragRef.current.lastX = e.clientX;
     engineRef.current.addDragYaw(dx * 0.008);
@@ -205,15 +278,11 @@ export default function FlowerApp() {
     dragRef.current.active = false;
   };
 
-  // Hero text dissolve synced smoothly with scroll 0.00 -> 0.15
   const heroFade = 1 - smoothstep(0.015, 0.145, hud.scroll);
   const heroLift = -smoothstep(0.0, 0.15, hud.scroll) * 44;
   const heroBlur = smoothstep(0.03, 0.145, hud.scroll) * 8;
-
   const cueOpacity = 1 - smoothstep(0.01, 0.09, hud.scroll);
-
-  // Subtle closing whisper once the full bouquet finishes blooming
-  const closingOpacity = smoothstep(0.93, 0.99, hud.scroll);
+  const closingOpacity = smoothstep(0.93, 0.99, hud.scroll) * (1 - smoothstep(0.0, 0.35, letterZoomReady));
 
   return (
     <div ref={runwayRef} className="fl-runway">
@@ -260,8 +329,25 @@ export default function FlowerApp() {
           </div>
         )}
 
-        {/* Scroll Cue (also triggers gentle auto-unwrap on click) */}
-        {cueOpacity > 0.01 && (
+        {/* 60fps 3D-Tracked Clickable Envelope Hotspot ("The Letter to my Lover") */}
+        <button
+          ref={letterPinRef}
+          type="button"
+          className="fl-letter-pin"
+          style={{ opacity: 0, pointerEvents: 'none' }}
+          onClick={() => openLetter(0)}
+          aria-label="Open The Letter to my Lover"
+        >
+          <span className="fl-pin-dot" aria-hidden="true" />
+          <span className="fl-pin-stem" aria-hidden="true" />
+          <span className="fl-pin-card">
+            <span className="fl-pin-title">The Letter to my Lover</span>
+            <span className="fl-pin-hint">click to read</span>
+          </span>
+        </button>
+
+        {/* Scroll Cue (Screen 1) */}
+        {cueOpacity > 0.01 && !letterOpen && (
           <button
             type="button"
             className="fl-scroll-cue"
@@ -274,7 +360,7 @@ export default function FlowerApp() {
           </button>
         )}
 
-        {/* Bottom-Left Monospace HUD (exact lily_bouquet.py style) */}
+        {/* Bottom-Left Monospace HUD */}
         <aside className="fl-hud" aria-label="Bouquet telemetry">
           <div className="fl-hud-name">present.for.you</div>
           <div className="fl-hud-stat">
@@ -283,34 +369,42 @@ export default function FlowerApp() {
           <div className="fl-hud-stat">{`letters ${hud.letters.toLocaleString()}`}</div>
         </aside>
 
-        {/* Bottom-Right Minimal Controls */}
-        <div className="fl-controls">
-          {hud.scroll > 0.28 && (
+        {/* Bottom-Right Minimal Controls (hidden when letter overlay shows its own) */}
+        {!letterOpen && (
+          <div className="fl-controls">
+            {hud.scroll > 0.28 && (
+              <button type="button" className="fl-btn" onClick={handleReplay}>
+                replay
+              </button>
+            )}
             <button
               type="button"
               className="fl-btn"
-              onClick={handleReplay}
+              data-active={autoPlaying}
+              onClick={startAutoPlay}
             >
-              replay
+              {autoPlaying ? 'pause' : 'auto'}
             </button>
-          )}
-          <button
-            type="button"
-            className="fl-btn"
-            data-active={autoPlaying}
-            onClick={startAutoPlay}
-          >
-            {autoPlaying ? 'pause' : 'auto'}
-          </button>
-        </div>
+          </div>
+        )}
 
-        {/* Right-Edge Progress Hairline */}
-        <div className="fl-progress-rail" aria-hidden="true">
-          <div
-            className="fl-progress-fill"
-            style={{ height: `${Math.max(4, hud.scroll * 100)}%` }}
-          />
-        </div>
+        {/* Right-Edge Progress Hairline (bouquet mode) */}
+        {!letterOpen && (
+          <div className="fl-progress-rail" aria-hidden="true">
+            <div
+              className="fl-progress-fill"
+              style={{ height: `${Math.max(4, hud.scroll * 100)}%` }}
+            />
+          </div>
+        )}
+
+        {/* Scroll-Driven Letter Opening, Unfolding & Paper Zoom Overlay */}
+        <LetterExperience
+          active={letterOpen}
+          zoomReady={letterZoomReady}
+          initialProgress={letterInitP}
+          onClose={closeLetter}
+        />
       </div>
     </div>
   );
