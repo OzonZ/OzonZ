@@ -94,8 +94,8 @@ export default function FlowerApp() {
         } else {
           const vw = window.innerWidth;
           const vh = window.innerHeight;
-          const clampedX = clamp(proj.x, 120, vw - 120);
-          const clampedY = clamp(proj.y, 84, vh - 110);
+          const clampedX = clamp(proj.x, 36, Math.max(36, vw - 260));
+          const clampedY = clamp(proj.y, 76, vh - 110);
           el.style.transform = `translate3d(${clampedX.toFixed(1)}px, ${clampedY.toFixed(1)}px, 0)`;
           el.style.opacity = proj.facingFront ? '1' : '0.42';
           el.style.pointerEvents = 'auto';
