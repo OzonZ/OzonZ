@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import BrideSignaturePad from './BrideSignaturePad';
 import { clamp, smoothstep } from './math';
 
 export default function LetterExperience({
@@ -205,16 +206,24 @@ export default function LetterExperience({
               </p>
             </div>
 
-            {/* Bottom-left signature: dear Omim / -Non */}
-            <footer
-              className="fl-paper-sign"
-              style={{
-                opacity: lineAlpha(0.89, 0.97),
-                transform: `translate3d(0, ${lineLift(0.89, 0.97).toFixed(1)}px, 0)`,
-              }}
-            >
-              <div className="fl-sign-dear">dear Omim</div>
-              <div className="fl-sign-from">-Non</div>
+            {/* Bottom Footer: Left = dear Omim / -Non | Right = Bride Consent Signature Pad */}
+            <footer className="fl-paper-footer">
+              <div
+                className="fl-paper-sign"
+                style={{
+                  opacity: lineAlpha(0.88, 0.96),
+                  transform: `translate3d(0, ${lineLift(0.88, 0.96).toFixed(1)}px, 0)`,
+                }}
+              >
+                <div className="fl-sign-dear">dear Omim</div>
+                <div className="fl-sign-from">-Non</div>
+              </div>
+
+              <BrideSignaturePad
+                visible={p >= 0.90 && enterOpacity > 0.7}
+                opacity={lineAlpha(0.91, 0.98)}
+                liftPx={lineLift(0.91, 0.98)}
+              />
             </footer>
           </div>
         </article>

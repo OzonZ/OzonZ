@@ -115,9 +115,8 @@ export default function FlowerApp() {
       const paperEl = paperTextRef.current;
       if (paperEl && proj.paperRect) {
         const { cx, cy, w, h } = proj.paperRect;
-        // Inset by ~12% to sit cleanly inside the glowing double-line ASCII border frame!
-        const innerW = clamp(w * 0.77, 250, Math.min(vw * 0.84, 520));
-        const innerH = clamp(h * 0.79, 300, vh * 0.76);
+        const innerW = clamp(w * 0.81, 280, Math.min(vw * 0.88, 540));
+        const innerH = clamp(h * 0.83, 330, vh * 0.80);
         paperEl.style.width = `${innerW.toFixed(1)}px`;
         paperEl.style.height = `${innerH.toFixed(1)}px`;
         paperEl.style.transform = `translate3d(${(cx - innerW * 0.5).toFixed(1)}px, ${(cy - innerH * 0.5).toFixed(1)}px, 0)`;
@@ -356,6 +355,8 @@ export default function FlowerApp() {
           type="button"
           className="fl-letter-pin"
           onClick={() => openLetter(0)}
+          onMouseEnter={() => engineRef.current?.setHoverPause(true)}
+          onMouseLeave={() => engineRef.current?.setHoverPause(false)}
           aria-label="Open The Letter to my Lover"
         >
           <span className="fl-pin-dot" aria-hidden="true" />
@@ -380,8 +381,12 @@ export default function FlowerApp() {
           </button>
         )}
 
-        {/* Bottom-Left Monospace HUD */}
-        <aside className="fl-hud" aria-label="Bouquet telemetry">
+        {/* Bottom-Left Monospace HUD (fades gently away while reading letter) */}
+        <aside
+          className="fl-hud"
+          style={{ opacity: 1 - smoothstep(0.15, 0.65, letterZoomReady) }}
+          aria-label="Bouquet telemetry"
+        >
           <div className="fl-hud-name">present.for.you</div>
           <div className="fl-hud-stat">
             {`rotation ${formatDegrees(hud.rotationDeg)}°   bloom ${formatBloom(hud.bloomMean)}`}

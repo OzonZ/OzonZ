@@ -868,11 +868,11 @@ function buildAnimatedEnvelope(staticBuilder, rng) {
         backNrms.push([0, 0, -1]);
         backCols.push(backCol);
 
-        // Warm deep dusty-rose inner envelope liner revealed when flap opens
-        const linerCol = mix3(COLORS.PAPER_DARK, COLORS.PAPER_LIGHT, clamp(0.28 + 0.32 * v, 0, 1));
+        // Rich deep plum-rose inner envelope liner so cream letter sheet pops sharply as it slides out!
+        const linerCol = mix3(COLORS.BOX_DARK, COLORS.PAPER_DARK, clamp(0.25 + 0.35 * v, 0, 1));
         innerGrid.push([lx * 0.96, ly * 0.96, -hd + 0.008]);
         innerNrms.push([0, 0, 1]);
-        innerCols.push(scale3(linerCol, 0.72));
+        innerCols.push(scale3(linerCol, 0.52));
       }
     }
     pushGrid(backGrid, backNrms, backCols, rows, colsN, MAT.LETTER, 0, envDisFn);
@@ -966,8 +966,9 @@ function buildAnimatedEnvelope(staticBuilder, rng) {
         const arch = 0.014 * (1 - u * u) * Math.sin(rf * Math.PI);
         const lz = hd + 0.010 + arch;
         let cl = mix3(COLORS.LETTER_DARK, COLORS.LETTER_LIGHT, clamp(0.76 - 0.14 * rf + 0.08 * (1 - Math.abs(u)), 0, 1));
-        if (Math.abs(u) > 0.86 || rf > 0.88) {
-          cl = mix3(cl, COLORS.LETTER_EDGE, 0.55);
+        // Crisp darker V-fold seam outline along the triangular flap edge for sharp 3D origami readability!
+        if (Math.abs(u) > 0.87 || rf > 0.90) {
+          cl = scale3(mix3(cl, COLORS.PAPER_DARK, 0.45), 0.78);
         }
         grid.push([lx, ly, lz]);
         nrms.push(norm3([u * 0.06, -0.08, 1]));

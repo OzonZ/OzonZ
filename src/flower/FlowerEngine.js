@@ -146,6 +146,7 @@ export class FlowerEngine {
     this.letterFocus = 0;
     this.letterProgress = 0;
     this.targetLetterProgress = 0;
+    this.hoverPause = false;
     this.letterStartYaw = 0;
     this.letterZoomYaw = 0;
     this.lastBouquetYaw = (START_ANGLE * Math.PI) / 180;
@@ -552,6 +553,10 @@ export class FlowerEngine {
     this.targetLetterProgress = clamp(p, 0, 1);
   }
 
+  setHoverPause(paused) {
+    this.hoverPause = Boolean(paused);
+  }
+
   addDragYaw(deltaRad) {
     this.targetDragYaw += deltaRad;
   }
@@ -597,8 +602,12 @@ export class FlowerEngine {
       this.targetLetterProgress = 0;
     }
 
-    // Continuous living motion once full bouquet is assembled & bloomed (pauses smoothly while reading letter)
-    const orbitWeight = smoothstep(0.76, 0.86, this.scroll) * (1 - smoothstep(0, 0.5, this.letterFocus));
+    // Continuous living motion once full bouquet is assembled & bloomed (pauses smoothly while hovering pin or reading letter)
+    const hoverSlow = this.hoverPause ? 0.08 : 1.0;
+    const orbitWeight =
+      smoothstep(0.76, 0.86, this.scroll) *
+      (1 - smoothstep(0, 0.5, this.letterFocus)) *
+      hoverSlow;
     if (orbitWeight > 0.001) {
       this.postAssembleTime += dt * orbitWeight;
     } else if (this.scroll < 0.10) {
