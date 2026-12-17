@@ -19,6 +19,7 @@ export default function FlowerApp() {
   const canvasRef = useRef(null);
   const engineRef = useRef(null);
   const letterPinRef = useRef(null);
+  const paperTextRef = useRef(null);
   const dragRef = useRef({ active: false, lastX: 0 });
   const autoScrollRafRef = useRef(null);
 
@@ -50,7 +51,7 @@ export default function FlowerApp() {
       setLetterInitP(startP);
       setLetterOpen(true);
       if (engineRef.current) {
-        engineRef.current.setLetterMode(true);
+        engineRef.current.setLetterMode(true, startP);
       }
     },
     [stopAutoPlay]
@@ -63,7 +64,13 @@ export default function FlowerApp() {
     }
   }, []);
 
-  // Lock background page scroll while reading the scroll-driven letter overlay
+  const handleLetterProgress = useCallback((lp) => {
+    if (engineRef.current) {
+      engineRef.current.setLetterProgress(lp);
+    }
+  }, []);
+
+  // Lock background page scroll while reading the scroll-driven 3D letter
   useEffect(() => {
     if (letterOpen) {
       document.documentElement.style.overflowY = 'hidden';
@@ -85,6 +92,10 @@ export default function FlowerApp() {
 
     let lastZoomReported = -1;
     const onEnvelopeProject = (proj) => {
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+
+      // 1. Update 3D-tracked floating "The Letter to my Lover" pin (imperative DOM, no React reset!)
       const el = letterPinRef.current;
       if (el) {
         const show = proj.ready && proj.letterFocus < 0.08;
@@ -92,15 +103,26 @@ export default function FlowerApp() {
           el.style.opacity = '0';
           el.style.pointerEvents = 'none';
         } else {
-          const vw = window.innerWidth;
-          const vh = window.innerHeight;
           const clampedX = clamp(proj.x, 36, Math.max(36, vw - 260));
           const clampedY = clamp(proj.y, 76, vh - 110);
           el.style.transform = `translate3d(${clampedX.toFixed(1)}px, ${clampedY.toFixed(1)}px, 0)`;
-          el.style.opacity = proj.facingFront ? '1' : '0.42';
+          el.style.opacity = proj.facingFront ? '1' : '0.72';
           el.style.pointerEvents = 'auto';
         }
       }
+
+      // 2. Lock pure letter typography directly inside the projected 3D WebGL2 ASCII paper inner frame!
+      const paperEl = paperTextRef.current;
+      if (paperEl && proj.paperRect) {
+        const { cx, cy, w, h } = proj.paperRect;
+        // Inset by ~12% to sit cleanly inside the glowing double-line ASCII border frame!
+        const innerW = clamp(w * 0.77, 250, Math.min(vw * 0.84, 520));
+        const innerH = clamp(h * 0.79, 300, vh * 0.76);
+        paperEl.style.width = `${innerW.toFixed(1)}px`;
+        paperEl.style.height = `${innerH.toFixed(1)}px`;
+        paperEl.style.transform = `translate3d(${(cx - innerW * 0.5).toFixed(1)}px, ${(cy - innerH * 0.5).toFixed(1)}px, 0)`;
+      }
+
       if (Math.abs(proj.letterFocus - lastZoomReported) > 0.015) {
         lastZoomReported = proj.letterFocus;
         setLetterZoomReady(proj.letterFocus);
@@ -126,7 +148,6 @@ export default function FlowerApp() {
     const onResize = () => engine.resize();
     window.addEventListener('resize', onResize, { passive: true });
 
-    // Always disable native browser scroll restoration so F5 / Ctrl+R restarts at "present to you"
     if ('scrollRestoration' in window.history) {
       window.history.scrollRestoration = 'manual';
     }
@@ -164,7 +185,7 @@ export default function FlowerApp() {
         const lp = clamp(initialLetterP, 0, 1);
         setLetterInitP(lp);
         setLetterOpen(true);
-        engine.setLetterMode(true);
+        engine.setLetterMode(true, lp);
         engine.letterFocus = 1;
         setLetterZoomReady(1);
       }
@@ -329,12 +350,11 @@ export default function FlowerApp() {
           </div>
         )}
 
-        {/* 60fps 3D-Tracked Clickable Envelope Hotspot ("The Letter to my Lover") */}
+        {/* 60fps 3D-Tracked Clickable Envelope Hotspot ("The Letter to my Lover") — NO inline style prop so React never resets it! */}
         <button
           ref={letterPinRef}
           type="button"
           className="fl-letter-pin"
-          style={{ opacity: 0, pointerEvents: 'none' }}
           onClick={() => openLetter(0)}
           aria-label="Open The Letter to my Lover"
         >
@@ -369,7 +389,7 @@ export default function FlowerApp() {
           <div className="fl-hud-stat">{`letters ${hud.letters.toLocaleString()}`}</div>
         </aside>
 
-        {/* Bottom-Right Minimal Controls (hidden when letter overlay shows its own) */}
+        {/* Bottom-Right Minimal Controls */}
         {!letterOpen && (
           <div className="fl-controls">
             {hud.scroll > 0.28 && (
@@ -398,11 +418,13 @@ export default function FlowerApp() {
           </div>
         )}
 
-        {/* Scroll-Driven Letter Opening, Unfolding & Paper Zoom Overlay */}
+        {/* Native 3D WebGL2 Scroll-Driven Letter Overlay (pure typography locked onto the real 3D ASCII paper!) */}
         <LetterExperience
           active={letterOpen}
           zoomReady={letterZoomReady}
           initialProgress={letterInitP}
+          paperTextRef={paperTextRef}
+          onProgressChange={handleLetterProgress}
           onClose={closeLetter}
         />
       </div>
