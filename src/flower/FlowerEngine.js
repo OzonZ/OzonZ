@@ -1,0 +1,941 @@
+import { buildAsciiTables, renderGlyphAtlasCanvas } from './asciiAtlas';
+import {
+  buildAllSceneData,
+  butterflyFrameAndPos,
+  fillLilyCurves,
+} from './bouquetGeometry';
+import {
+  BREATH,
+  BUTTERFLY_FLAPS,
+  CAMERA_DISTANCE,
+  CAMERA_TILT,
+  CENTER_HEIGHT,
+  CLOSEUP_LILY,
+  CLOSEUP_SLOWDOWN,
+  CLOSEUP_ZOOM,
+  INTRO_FLIGHT,
+  INTRO_GLOW,
+  INTRO_SECONDS,
+  LILY_CURVE_STEPS,
+  LOOP_SECONDS,
+  START_ANGLE,
+  TAU,
+  VIEW_WIDTH,
+} from './constants';
+import { clamp, smoothstep } from './math';
+import {
+  AMBIENT_PARTICLE_VS,
+  ASCII_POST_FS,
+  BUTTERFLY_FS,
+  BUTTERFLY_VS,
+  DISSOLVE_PARTICLE_VS,
+  FULLSCREEN_VS,
+  GIFT_FS,
+  GIFT_VS,
+  LILY_PETAL_FS,
+  LILY_PETAL_VS,
+  PARTICLE_FS,
+  RESOLVE_FS,
+  STAMEN_VS,
+  STATIC_FS,
+  STATIC_VS,
+  WEAVE_PARTICLE_VS,
+} from './shaders';
+
+function compileShader(gl, type, source) {
+  const sh = gl.createShader(type);
+  gl.shaderSource(sh, source);
+  gl.compileShader(sh);
+  if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+    const log = gl.getShaderInfoLog(sh);
+    gl.deleteShader(sh);
+    throw new Error(`Shader compile error: ${log}`);
+  }
+  return sh;
+}
+
+function createProgram(gl, vsSrc, fsSrc) {
+  const vs = compileShader(gl, gl.VERTEX_SHADER, vsSrc);
+  const fs = compileShader(gl, gl.FRAGMENT_SHADER, fsSrc);
+  const prog = gl.createProgram();
+  gl.attachShader(prog, vs);
+  gl.attachShader(prog, fs);
+  gl.linkProgram(prog);
+  gl.deleteShader(vs);
+  gl.deleteShader(fs);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+    const log = gl.getProgramInfoLog(prog);
+    gl.deleteProgram(prog);
+    throw new Error(`Program link error: ${log}`);
+  }
+  return prog;
+}
+
+function makeBuffer(gl, data, target = gl.ARRAY_BUFFER, usage = gl.STATIC_DRAW) {
+  const buf = gl.createBuffer();
+  gl.bindBuffer(target, buf);
+  gl.bufferData(target, data, usage);
+  return buf;
+}
+
+// Column-major mat3 for GLSL `uTurn * p` where math matrix is M = view(tilt) * rotY(yaw)
+function buildTurnMat3(yaw, tilt) {
+  const cy = Math.cos(yaw);
+  const sy = Math.sin(yaw);
+  const cx = Math.cos(tilt);
+  const sx = Math.sin(tilt);
+  // Rows of M = view * rotY:
+  // r0 = [cy,     0,   sy    ]
+  // r1 = [sx*sy,  cx, -sx*cy ]
+  // r2 = [-cx*sy, sx,  cx*cy ]
+  return new Float32Array([
+    cy, sx * sy, -cx * sy, // col 0
+    0, cx, sx, // col 1
+    sy, -sx * cy, cx * cy, // col 2
+  ]);
+}
+
+function buildViewTiltMat3(tilt) {
+  return buildTurnMat3(0, tilt);
+}
+
+// Convert Python row-vector frame (rows = [r0, r1, r2]) into GLSL mat3 so `mat3 * local == local @ frame`
+function frameToGlMat3(frame) {
+  const [r0, r1, r2] = frame;
+  return new Float32Array([
+    r0[0], r0[1], r0[2], // col 0 = r0
+    r1[0], r1[1], r1[2], // col 1 = r1
+    r2[0], r2[1], r2[2], // col 2 = r2
+  ]);
+}
+
+function mulMat3Vec3(mColMajor, v) {
+  return [
+    mColMajor[0] * v[0] + mColMajor[3] * v[1] + mColMajor[6] * v[2],
+    mColMajor[1] * v[0] + mColMajor[4] * v[1] + mColMajor[7] * v[2],
+    mColMajor[2] * v[0] + mColMajor[5] * v[1] + mColMajor[8] * v[2],
+  ];
+}
+
+export class FlowerEngine {
+  constructor(canvas, onTelemetry) {
+    this.canvas = canvas;
+    this.onTelemetry = onTelemetry;
+    const gl = canvas.getContext('webgl2', {
+      alpha: false,
+      antialias: false,
+      depth: false,
+      powerPreference: 'high-performance',
+      preserveDrawingBuffer: false,
+    });
+    if (!gl) {
+      throw new Error('WebGL2 is not supported in this browser.');
+    }
+    this.gl = gl;
+
+    // Interactive state
+    this.targetScroll = 0;
+    this.scroll = 0;
+    this.dragYaw = 0;
+    this.targetDragYaw = 0;
+    this.elapsed = 0;
+    this.postAssembleTime = 0;
+    this.lastFrameTs = 0;
+    this.lastHudTs = 0;
+    this.rafId = null;
+    this.disposed = false;
+    this.autoCinema = false;
+
+    this.width = 1;
+    this.height = 1;
+    this.dpr = 1;
+    this.cellW = 6;
+    this.cellH = 10;
+    this.cols = 1;
+    this.rows = 1;
+    this.focal = 1000;
+
+    // Build all procedural 3D geometry & particle data
+    this.sceneData = buildAllSceneData();
+    this._initPrograms();
+    this._initTextures();
+    this._initGeometryVAOs();
+    this._initLilyUniformCache();
+
+    // Dynamic lily curve upload buffer
+    this.bloomArray = new Float32Array(this.sceneData.lilies.count);
+    this.curveData = new Float32Array(
+      (LILY_CURVE_STEPS + 1) * this.sceneData.lilies.count * 2 * 4
+    );
+
+    // Hero lily world center for closeup camera pan
+    const heroIdx = CLOSEUP_LILY;
+    const heroOrigin = this.sceneData.lilies.origins[heroIdx];
+    const heroAxis = this.sceneData.lilies.frames[heroIdx][1];
+    this.heroWorld = [
+      heroOrigin[0] + heroAxis[0] * 0.45,
+      heroOrigin[1] + heroAxis[1] * 0.45,
+      heroOrigin[2] + heroAxis[2] * 0.45,
+    ];
+
+    this.resize();
+
+    // Refresh monospace font atlas once web fonts finish loading
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(() => {
+        if (!this.disposed) this._uploadGlyphAtlas();
+      });
+    }
+  }
+
+  _initPrograms() {
+    const gl = this.gl;
+    this.progs = {
+      static: createProgram(gl, STATIC_VS, STATIC_FS),
+      gift: createProgram(gl, GIFT_VS, GIFT_FS),
+      lilyPetal: createProgram(gl, LILY_PETAL_VS, LILY_PETAL_FS),
+      stamen: createProgram(gl, STAMEN_VS, STATIC_FS),
+      butterfly: createProgram(gl, BUTTERFLY_VS, BUTTERFLY_FS),
+      resolve: createProgram(gl, FULLSCREEN_VS, RESOLVE_FS),
+      ascii: createProgram(gl, FULLSCREEN_VS, ASCII_POST_FS),
+      weavePart: createProgram(gl, WEAVE_PARTICLE_VS, PARTICLE_FS),
+      dissolvePart: createProgram(gl, DISSOLVE_PARTICLE_VS, PARTICLE_FS),
+      ambientPart: createProgram(gl, AMBIENT_PARTICLE_VS, PARTICLE_FS),
+    };
+
+    // Cache uniform locations per program
+    this.locs = {};
+    for (const [name, prog] of Object.entries(this.progs)) {
+      const count = gl.getProgramParameter(prog, gl.ACTIVE_UNIFORMS);
+      const map = {};
+      for (let i = 0; i < count; i++) {
+        const info = gl.getActiveUniform(prog, i);
+        if (!info) continue;
+        const cleanName = info.name.replace(/\[0\]$/, '');
+        map[cleanName] = gl.getUniformLocation(prog, info.name);
+      }
+      this.locs[name] = map;
+    }
+  }
+
+  _initTextures() {
+    const gl = this.gl;
+
+    // 1. ASCII token table texture
+    this.asciiTables = buildAsciiTables();
+    this.tokenTex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, this.tokenTex);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texImage2D(
+      gl.TEXTURE_2D,
+      0,
+      gl.R8,
+      this.asciiTables.tableWidth,
+      this.asciiTables.tableHeight,
+      0,
+      gl.RED,
+      gl.UNSIGNED_BYTE,
+      this.asciiTables.tableData
+    );
+
+    // 2. Crisp bold monospace glyph atlas texture
+    this.glyphTex = gl.createTexture();
+    this._uploadGlyphAtlas();
+
+    // 3. Lily petal color & freckle atlas (1024x512 RGBA8)
+    const pa = this.sceneData.lilies.petalAtlas;
+    this.petalAtlasTex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, this.petalAtlasTex);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texImage2D(
+      gl.TEXTURE_2D,
+      0,
+      gl.RGBA8,
+      pa.width,
+      pa.height,
+      0,
+      gl.RGBA,
+      gl.UNSIGNED_BYTE,
+      pa.data
+    );
+
+    // 4. Dynamic lily curve lookup texture (RGBA32F, NEAREST - 100% core WebGL2)
+    this.curveTex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, this.curveTex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texImage2D(
+      gl.TEXTURE_2D,
+      0,
+      gl.RGBA32F,
+      LILY_CURVE_STEPS + 1,
+      this.sceneData.lilies.count * 2,
+      0,
+      gl.RGBA,
+      gl.FLOAT,
+      null
+    );
+  }
+
+  _uploadGlyphAtlas() {
+    const gl = this.gl;
+    const atlasCanvas = renderGlyphAtlasCanvas(this.asciiTables.chars, 36, 54);
+    gl.bindTexture(gl.TEXTURE_2D, this.glyphTex);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, atlasCanvas);
+  }
+
+  _initLilyUniformCache() {
+    const { frames, origins, sizes, count } = this.sceneData.lilies;
+    this.lilyFramesFlat = new Float32Array(count * 9);
+    this.lilyOriginsFlat = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      this.lilyFramesFlat.set(frameToGlMat3(frames[i]), i * 9);
+      this.lilyOriginsFlat.set(origins[i], i * 3);
+    }
+    this.lilySizesFlat = sizes;
+  }
+
+  _makeIndexedVAO(attribs, indices) {
+    const gl = this.gl;
+    const vao = gl.createVertexArray();
+    gl.bindVertexArray(vao);
+    const bufs = [];
+    for (const { loc, data, size } of attribs) {
+      const buf = makeBuffer(gl, data);
+      bufs.push(buf);
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0);
+    }
+    let idxBuf = null;
+    if (indices) {
+      idxBuf = makeBuffer(gl, indices, gl.ELEMENT_ARRAY_BUFFER);
+    }
+    gl.bindVertexArray(null);
+    return { vao, bufs, idxBuf, count: indices ? indices.length : 0 };
+  }
+
+  _initGeometryVAOs() {
+    const gl = this.gl;
+    const d = this.sceneData;
+
+    this.vaos = {
+      static: this._makeIndexedVAO(
+        [
+          { loc: 0, data: d.staticMesh.positions, size: 3 },
+          { loc: 1, data: d.staticMesh.normals, size: 3 },
+          { loc: 2, data: d.staticMesh.colors, size: 3 },
+          { loc: 3, data: d.staticMesh.meta, size: 4 },
+        ],
+        d.staticMesh.indices
+      ),
+      gift: this._makeIndexedVAO(
+        [
+          { loc: 0, data: d.giftBox.mesh.positions, size: 3 },
+          { loc: 1, data: d.giftBox.mesh.normals, size: 3 },
+          { loc: 2, data: d.giftBox.mesh.colors, size: 3 },
+          { loc: 3, data: d.giftBox.mesh.meta, size: 4 },
+        ],
+        d.giftBox.mesh.indices
+      ),
+      lilyPetal: this._makeIndexedVAO(
+        [
+          { loc: 0, data: d.lilies.petalMesh.meta, size: 4 },
+          { loc: 1, data: d.lilies.petalMesh.shape, size: 4 },
+          { loc: 2, data: d.lilies.petalMesh.uv, size: 4 },
+        ],
+        d.lilies.petalMesh.indices
+      ),
+      lilyDew: this._makeIndexedVAO(
+        [
+          { loc: 0, data: d.lilies.dewMesh.meta, size: 4 },
+          { loc: 1, data: d.lilies.dewMesh.shape, size: 4 },
+          { loc: 2, data: d.lilies.dewMesh.colorArrive, size: 4 },
+        ],
+        d.lilies.dewMesh.indices
+      ),
+      stamen: this._makeIndexedVAO(
+        [
+          { loc: 0, data: d.lilies.stamenMesh.positions, size: 3 },
+          { loc: 1, data: d.lilies.stamenMesh.normals, size: 3 },
+          { loc: 2, data: d.lilies.stamenMesh.colors, size: 3 },
+          { loc: 3, data: d.lilies.stamenMesh.meta, size: 4 },
+        ],
+        d.lilies.stamenMesh.indices
+      ),
+      butterfly: this._makeIndexedVAO(
+        [
+          { loc: 0, data: d.butterfly.positions, size: 3 },
+          { loc: 1, data: d.butterfly.normals, size: 3 },
+          { loc: 2, data: d.butterfly.colors, size: 3 },
+          { loc: 3, data: d.butterfly.wingFlag, size: 1 },
+        ],
+        d.butterfly.indices
+      ),
+      weavePart: {
+        ...this._makeIndexedVAO([
+          { loc: 0, data: d.weaveParticles.startWorld, size: 3 },
+          { loc: 1, data: d.weaveParticles.targetWorld, size: 3 },
+          { loc: 2, data: d.weaveParticles.color, size: 3 },
+          { loc: 3, data: d.weaveParticles.drift, size: 3 },
+          { loc: 4, data: d.weaveParticles.timing, size: 2 },
+        ]),
+        count: d.weaveParticles.count,
+      },
+      dissolvePart: {
+        ...this._makeIndexedVAO([
+          { loc: 0, data: d.dissolveParticles.origin, size: 3 },
+          { loc: 1, data: d.dissolveParticles.color, size: 3 },
+          { loc: 2, data: d.dissolveParticles.params, size: 4 },
+          { loc: 3, data: d.dissolveParticles.target, size: 3 },
+          { loc: 4, data: d.dissolveParticles.isLid, size: 1 },
+        ]),
+        count: d.dissolveParticles.count,
+      },
+      ambientPart: {
+        ...this._makeIndexedVAO([
+          { loc: 0, data: d.ambientParticles.pos, size: 3 },
+          { loc: 1, data: d.ambientParticles.seed, size: 3 },
+        ]),
+        count: d.ambientParticles.count,
+      },
+    };
+
+    // Empty VAO for fullscreen triangle passes
+    this.emptyVAO = gl.createVertexArray();
+  }
+
+  _createMRTFramebuffer(w, h, withDepth) {
+    const gl = this.gl;
+    const fbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+
+    const makeAtt = (att) => {
+      const tex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, att, gl.TEXTURE_2D, tex, 0);
+      return tex;
+    };
+
+    const colorTex = makeAtt(gl.COLOR_ATTACHMENT0);
+    const depthMatTex = makeAtt(gl.COLOR_ATTACHMENT1);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+
+    let depthRb = null;
+    if (withDepth) {
+      depthRb = gl.createRenderbuffer();
+      gl.bindRenderbuffer(gl.RENDERBUFFER, depthRb);
+      gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depthRb);
+    }
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return { fbo, colorTex, depthMatTex, depthRb, w, h };
+  }
+
+  _disposeFBO(f) {
+    if (!f) return;
+    const gl = this.gl;
+    gl.deleteFramebuffer(f.fbo);
+    gl.deleteTexture(f.colorTex);
+    gl.deleteTexture(f.depthMatTex);
+    if (f.depthRb) gl.deleteRenderbuffer(f.depthRb);
+  }
+
+  resize() {
+    const rect = this.canvas.getBoundingClientRect();
+    const cssW = Math.max(1, Math.floor(rect.width || window.innerWidth));
+    const cssH = Math.max(1, Math.floor(rect.height || window.innerHeight));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    this.dpr = dpr;
+    this.width = Math.round(cssW * dpr);
+    this.height = Math.round(cssH * dpr);
+    this.canvas.width = this.width;
+    this.canvas.height = this.height;
+
+    // Responsive monospace cell dimensions matching lily_bouquet.py proportion
+    const minDim = Math.min(cssW, cssH);
+    const cellHCss = clamp(Math.round(minDim * 0.0112), 8, 11);
+    const cellWCss = Math.max(5, Math.round(cellHCss * 0.62));
+    this.cellW = Math.max(4, Math.round(cellWCss * dpr));
+    this.cellH = Math.max(7, Math.round(cellHCss * dpr));
+    this.cols = Math.max(20, Math.ceil(this.width / this.cellW));
+    this.rows = Math.max(20, Math.ceil(this.height / this.cellH));
+
+    // Fit full bouquet + butterfly cleanly on both desktop landscape and mobile portrait
+    const focalX = (this.width / VIEW_WIDTH) * CAMERA_DISTANCE;
+    const focalY = (this.height / 9.8) * CAMERA_DISTANCE;
+    this.focal = Math.min(focalX, focalY);
+
+    this._disposeFBO(this.hiFBO);
+    this._disposeFBO(this.cellFBO);
+    this.hiFBO = this._createMRTFramebuffer(this.cols * 2, this.rows * 2, true);
+    this.cellFBO = this._createMRTFramebuffer(this.cols, this.rows, false);
+  }
+
+  setScroll(p) {
+    this.targetScroll = clamp(p, 0, 1);
+  }
+
+  addDragYaw(deltaRad) {
+    this.targetDragYaw += deltaRad;
+  }
+
+  setAutoCinema(enabled) {
+    this.autoCinema = enabled;
+  }
+
+  start() {
+    if (this.rafId !== null) return;
+    this.lastFrameTs = performance.now();
+    const tick = (now) => {
+      if (this.disposed) return;
+      const dt = Math.min((now - this.lastFrameTs) / 1000, 0.05);
+      this.lastFrameTs = now;
+      this._step(dt, now);
+      this._render();
+      this.rafId = requestAnimationFrame(tick);
+    };
+    this.rafId = requestAnimationFrame(tick);
+  }
+
+  _step(dt, now) {
+    this.elapsed += dt;
+
+    // Smooth inertia on scroll & drag yaw
+    const scrollLerp = 1 - Math.exp(-8.5 * dt);
+    this.scroll += (this.targetScroll - this.scroll) * scrollLerp;
+    const yawLerp = 1 - Math.exp(-10.0 * dt);
+    this.dragYaw += (this.targetDragYaw - this.dragYaw) * yawLerp;
+
+    // Integrate post-assemble orbit clock smoothly once bouquet is mostly woven
+    const orbitWeight = smoothstep(0.56, 0.66, this.scroll);
+    if (orbitWeight > 0.001) {
+      this.postAssembleTime += dt * orbitWeight;
+    } else if (this.scroll < 0.12) {
+      // Reset smoothly when scrolling all the way back to unopened gift box
+      this.postAssembleTime *= Math.exp(-4.0 * dt);
+    }
+
+    // Emit HUD telemetry at ~20Hz so React never re-renders at 60Hz
+    if (this.onTelemetry && now - this.lastHudTs > 50) {
+      this.lastHudTs = now;
+      const state = this._computeState();
+      const approxLetters = Math.round(
+        this.cols *
+          this.rows *
+          (state.dissolve < 0.95
+            ? 0.24 * (1 - state.dissolve * 0.7) + 0.34 * state.assembleT
+            : 0.34 * Math.min(1, state.assembleT * 1.15) * (1 + 0.55 * state.close))
+      );
+      this.onTelemetry({
+        scroll: this.scroll,
+        rotationDeg: ((state.displayYaw * 180) / Math.PI % 360 + 360) % 360,
+        bloomMean: state.bloomMean,
+        letters: approxLetters,
+        close: state.close,
+      });
+    }
+  }
+
+  _computeState() {
+    const s = this.scroll;
+
+    // Stage 1-2: Gift box opens & dissolves (0.08 -> 0.36)
+    const lidOpen = smoothstep(0.06, 0.21, s);
+    const dissolve = smoothstep(0.12, 0.36, s) * 1.24;
+    const giftVisible = dissolve < 1.02;
+    const giftFloatY = Math.sin(this.elapsed * 1.7) * 0.08 * (1 - smoothstep(0.08, 0.22, s));
+
+    // Stage 3: Butterfly enters & weaves bouquet (0.18 -> 0.60)
+    const assembleT = smoothstep(0.17, 0.59, s);
+    const flyAlpha = smoothstep(0.15, 0.23, s);
+
+    // Stage 4: Lilies bloom open progressively (0.46 -> 0.78)
+    const bloomDrive = smoothstep(0.45, 0.78, s);
+
+    // Stage 5: Hero Lily #1 Closeup zoom (0.76 -> 0.97)
+    const closeIn = smoothstep(0.76, 0.85, s);
+    const closeOut = 1.0 - smoothstep(0.91, 0.985, s);
+    const scrollClose = closeIn * closeOut;
+    const close = scrollClose;
+
+    // Camera yaw:
+    // Gift box slowly turns gently on Screen 1
+    const giftYaw = 0.52 + this.elapsed * 0.26 + this.dragYaw;
+
+    // Bouquet yaw:
+    // Starts at START_ANGLE (30°), rotates through +180° (to 210° so Hero Lily #1 faces camera!)
+    // during scroll 0.24 -> 0.86, then continues smoothly with live post-assemble rotation
+    const livePhase = (TAU * this.postAssembleTime) / LOOP_SECONDS;
+    const scrollTurn = smoothstep(0.22, 0.96, s) * Math.PI * 1.32;
+    const rawPhase = scrollTurn + livePhase;
+    const bouquetYaw =
+      rawPhase +
+      CLOSEUP_SLOWDOWN * Math.sin(rawPhase) * 0.45 +
+      (START_ANGLE * Math.PI) / 180 +
+      this.dragYaw;
+
+    // Butterfly flight time: smoothly links intro spiral (-4..0s) to live orbit (0..inf)
+    const flySeconds = (assembleT - 1.0) * INTRO_SECONDS + this.postAssembleTime;
+    const flyBeat = Math.sin(
+      (BUTTERFLY_FLAPS * TAU * (this.elapsed * 0.92)) / LOOP_SECONDS
+    );
+    const flapRad = ((24 + 40 * flyBeat) * Math.PI) / 180;
+
+    // Per-lily bloom values with ripple & live breathing
+    let bloomSum = 0;
+    const count = this.sceneData.lilies.count;
+    const offsets = this.sceneData.lilies.offsets;
+    for (let i = 0; i < count; i++) {
+      const order = 0.30 * (1 - i / Math.max(count - 1, 1));
+      const opened = smoothstep(0, 1, bloomDrive * 1.30 - order);
+      const breath = 1.0 - BREATH * (0.5 + 0.5 * Math.sin(2 * this.elapsed * 0.65 + offsets[i]));
+      const val = opened * breath;
+      this.bloomArray[i] = val;
+      bloomSum += val;
+    }
+
+    const tilt = (CAMERA_TILT * Math.PI) / 180;
+    const zoom = Math.pow(CLOSEUP_ZOOM, close);
+    const shift = (1.0 - 1.0 / zoom) / (1.0 - 1.0 / CLOSEUP_ZOOM);
+
+    // Subtle zoom-out on gift screen so gift sits gracefully below headline
+    const giftZoomAdjust = 1.0 - 0.08 * (1 - smoothstep(0.05, 0.24, s));
+    const effectiveZoom = zoom * giftZoomAdjust;
+
+    const bouquetTurn = buildTurnMat3(bouquetYaw, tilt);
+    const giftTurn = buildTurnMat3(giftYaw, tilt);
+    const viewTilt = buildViewTiltMat3(tilt);
+
+    const heroView = mulMat3Vec3(bouquetTurn, this.heroWorld);
+    // Gently shift framing slightly lower on Screen 1 so headline breathes above the gift box
+    const basePanY = -CENTER_HEIGHT + 0.32 * (1 - smoothstep(0.02, 0.22, s));
+    const pan = [
+      heroView[0] * shift,
+      basePanY * (1.0 - shift) + heroView[1] * shift,
+    ];
+
+    return {
+      lidOpen,
+      dissolve,
+      giftVisible,
+      giftFloatY,
+      assembleT,
+      flyAlpha,
+      close,
+      zoom: effectiveZoom,
+      bouquetTurn,
+      giftTurn,
+      viewTilt,
+      pan,
+      flySeconds,
+      flyBeat,
+      flapRad,
+      bloomMean: bloomSum / count,
+      displayYaw: s < 0.20 ? giftYaw : bouquetYaw,
+    };
+  }
+
+  _setCommonProj(locs, turnMat3, state) {
+    const gl = this.gl;
+    const projX = (2.0 * this.focal * state.zoom) / this.width;
+    const projY = (2.0 * this.focal * state.zoom) / this.height;
+    gl.uniformMatrix3fv(locs.uTurn, false, turnMat3);
+    gl.uniform2f(locs.uPan, state.pan[0], state.pan[1]);
+    gl.uniform2f(locs.uProjScale, projX, projY);
+    gl.uniform1f(locs.uCamDist, CAMERA_DISTANCE);
+  }
+
+  _render() {
+    const gl = this.gl;
+    const state = this._computeState();
+    const projX = (2.0 * this.focal * state.zoom) / this.width;
+    const projY = (2.0 * this.focal * state.zoom) / this.height;
+
+    // ─── PASS 1: 3D Geometry -> 2x2 Supersampled MRT FBO ─────────────────────
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.hiFBO.fbo);
+    gl.viewport(0, 0, this.hiFBO.w, this.hiFBO.h);
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LESS);
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+    gl.disable(gl.CULL_FACE);
+
+    gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]);
+    gl.clearBufferfv(gl.COLOR, 1, [0, 0, 0, 0]);
+    gl.clearBufferfi(gl.DEPTH_STENCIL, 0, 1.0, 0);
+
+    // 1A. Gift Box (visible during Screen 1 & dissolve)
+    if (state.giftVisible) {
+      const prog = this.progs.gift;
+      const locs = this.locs.gift;
+      gl.useProgram(prog);
+      this._setCommonProj(locs, state.giftTurn, state);
+      gl.uniform1f(locs.uLidOpen, state.lidOpen);
+      gl.uniform1f(locs.uLidPivotY, this.sceneData.giftBox.lidPivotY);
+      gl.uniform1f(locs.uFloatY, state.giftFloatY);
+      gl.uniform1f(locs.uDissolve, state.dissolve);
+      gl.bindVertexArray(this.vaos.gift.vao);
+      gl.drawElements(gl.TRIANGLES, this.vaos.gift.count, gl.UNSIGNED_INT, 0);
+    }
+
+    // 1B. Bouquet meshes (once assembly starts)
+    if (state.assembleT > 0.001) {
+      // Upload dynamic lily curves DataTexture
+      fillLilyCurves(this.bloomArray, this.curveData);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, this.curveTex);
+      gl.texSubImage2D(
+        gl.TEXTURE_2D,
+        0,
+        0,
+        0,
+        LILY_CURVE_STEPS + 1,
+        this.sceneData.lilies.count * 2,
+        gl.RGBA,
+        gl.FLOAT,
+        this.curveData
+      );
+
+      // Static bouquet: paper, ribbon, leaves, roses
+      {
+        const prog = this.progs.static;
+        const locs = this.locs.static;
+        gl.useProgram(prog);
+        this._setCommonProj(locs, state.bouquetTurn, state);
+        gl.uniform1f(locs.uAssembleT, state.assembleT);
+        gl.uniform1f(locs.uIntroSeconds, INTRO_SECONDS);
+        gl.uniform1f(locs.uIntroGlow, INTRO_GLOW);
+        gl.bindVertexArray(this.vaos.static.vao);
+        gl.drawElements(gl.TRIANGLES, this.vaos.static.count, gl.UNSIGNED_INT, 0);
+      }
+
+      // Animated lily petals + dew drops
+      {
+        const prog = this.progs.lilyPetal;
+        const locs = this.locs.lilyPetal;
+        gl.useProgram(prog);
+        this._setCommonProj(locs, state.bouquetTurn, state);
+        gl.uniform1i(locs.uCurveTex, 0);
+        gl.uniform1f(locs.uCurveSteps, LILY_CURVE_STEPS);
+        gl.uniformMatrix3fv(locs.uLilyFrames, false, this.lilyFramesFlat);
+        gl.uniform3fv(locs.uLilyOrigins, this.lilyOriginsFlat);
+        gl.uniform1fv(locs.uLilySizes, this.lilySizesFlat);
+        gl.uniform1fv(locs.uLilyBlooms, this.bloomArray);
+        gl.uniform1f(locs.uAssembleT, state.assembleT);
+        gl.uniform1f(locs.uIntroSeconds, INTRO_SECONDS);
+        gl.uniform1f(locs.uIntroGlow, INTRO_GLOW);
+
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, this.petalAtlasTex);
+        gl.uniform1i(locs.uPetalAtlas, 1);
+
+        // Petals
+        gl.uniform1i(locs.uIsDew, 0);
+        gl.bindVertexArray(this.vaos.lilyPetal.vao);
+        gl.drawElements(gl.TRIANGLES, this.vaos.lilyPetal.count, gl.UNSIGNED_INT, 0);
+
+        // Dew drops
+        gl.uniform1i(locs.uIsDew, 1);
+        gl.bindVertexArray(this.vaos.lilyDew.vao);
+        gl.drawElements(gl.TRIANGLES, this.vaos.lilyDew.count, gl.UNSIGNED_INT, 0);
+      }
+
+      // Animated lily stamens & pistils
+      {
+        const prog = this.progs.stamen;
+        const locs = this.locs.stamen;
+        gl.useProgram(prog);
+        this._setCommonProj(locs, state.bouquetTurn, state);
+        gl.uniformMatrix3fv(locs.uLilyFrames, false, this.lilyFramesFlat);
+        gl.uniform3fv(locs.uLilyOrigins, this.lilyOriginsFlat);
+        gl.uniform1fv(locs.uLilySizes, this.lilySizesFlat);
+        gl.uniform1fv(locs.uLilyBlooms, this.bloomArray);
+        gl.uniform1f(locs.uAssembleT, state.assembleT);
+        gl.uniform1f(locs.uIntroSeconds, INTRO_SECONDS);
+        gl.uniform1f(locs.uIntroGlow, INTRO_GLOW);
+        gl.bindVertexArray(this.vaos.stamen.vao);
+        gl.drawElements(gl.TRIANGLES, this.vaos.stamen.count, gl.UNSIGNED_INT, 0);
+      }
+    }
+
+    // 1C. Blue Morpho Butterfly
+    if (state.flyAlpha > 0.01) {
+      const { frame, where } = butterflyFrameAndPos(state.flySeconds);
+      const bobY = -0.05 * state.flyBeat;
+      const prog = this.progs.butterfly;
+      const locs = this.locs.butterfly;
+      gl.useProgram(prog);
+      // Butterfly uses only viewTilt (orbits independently in world space)
+      this._setCommonProj(locs, state.viewTilt, state);
+      gl.uniformMatrix3fv(locs.uFlyFrame, false, frameToGlMat3(frame));
+      gl.uniform3f(locs.uFlyPos, where[0], where[1] + bobY, where[2]);
+      gl.uniform1f(locs.uFlapRad, state.flapRad);
+      gl.uniform1f(locs.uFlyScale, 0.72 + 0.28 * state.flyAlpha);
+      gl.uniform1f(locs.uFlyAlpha, state.flyAlpha);
+      gl.bindVertexArray(this.vaos.butterfly.vao);
+      gl.drawElements(gl.TRIANGLES, this.vaos.butterfly.count, gl.UNSIGNED_INT, 0);
+    }
+
+    // ─── PASS 2: 2x2 Front-Surface Resolve -> Cell-Grid FBO ──────────────────
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.cellFBO.fbo);
+    gl.viewport(0, 0, this.cellFBO.w, this.cellFBO.h);
+    gl.disable(gl.DEPTH_TEST);
+
+    {
+      const prog = this.progs.resolve;
+      const locs = this.locs.resolve;
+      gl.useProgram(prog);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, this.hiFBO.colorTex);
+      gl.uniform1i(locs.uHiColor, 0);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, this.hiFBO.depthMatTex);
+      gl.uniform1i(locs.uHiDepthMat, 1);
+      gl.uniform1f(locs.uZoom, state.zoom);
+
+      gl.bindVertexArray(this.emptyVAO);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+
+    // ─── PASS 3: Fullscreen ASCII Token + Contact Outline Pass ───────────────
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, this.width, this.height);
+
+    {
+      const prog = this.progs.ascii;
+      const locs = this.locs.ascii;
+      gl.useProgram(prog);
+
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, this.cellFBO.colorTex);
+      gl.uniform1i(locs.uCellColor, 0);
+
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, this.cellFBO.depthMatTex);
+      gl.uniform1i(locs.uCellDepthMat, 1);
+
+      gl.activeTexture(gl.TEXTURE2);
+      gl.bindTexture(gl.TEXTURE_2D, this.glyphTex);
+      gl.uniform1i(locs.uGlyphAtlas, 2);
+
+      gl.activeTexture(gl.TEXTURE3);
+      gl.bindTexture(gl.TEXTURE_2D, this.tokenTex);
+      gl.uniform1i(locs.uTokenTable, 3);
+
+      gl.uniform2f(locs.uViewport, this.width, this.height);
+      gl.uniform2f(locs.uCellSize, this.cellW, this.cellH);
+      gl.uniform2i(locs.uGridSize, this.cols, this.rows);
+      gl.uniform1f(locs.uNumChars, this.asciiTables.chars.length);
+      gl.uniform1f(locs.uClose, state.close);
+
+      gl.bindVertexArray(this.emptyVAO);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+
+    // ─── PASS 4: GPU Stardust & Dissolving Gift-Box Particles ────────────────
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+    const dotSize = 3.1 * this.dpr;
+
+    // 4A. Ambient stardust motes
+    {
+      const prog = this.progs.ambientPart;
+      const locs = this.locs.ambientPart;
+      gl.useProgram(prog);
+      gl.uniformMatrix3fv(locs.uViewTilt, false, state.viewTilt);
+      gl.uniform2f(locs.uPan, state.pan[0], state.pan[1]);
+      gl.uniform2f(locs.uProjScale, projX, projY);
+      gl.uniform1f(locs.uCamDist, CAMERA_DISTANCE);
+      gl.uniform1f(locs.uTime, this.elapsed);
+      gl.uniform1f(locs.uDotSize, dotSize);
+      gl.bindVertexArray(this.vaos.ambientPart.vao);
+      gl.drawArrays(gl.POINTS, 0, this.vaos.ambientPart.count);
+    }
+
+    // 4B. Gift Box Dissolve Swirl Particles
+    if (state.dissolve > 0.001 && state.dissolve < 1.9) {
+      const prog = this.progs.dissolvePart;
+      const locs = this.locs.dissolvePart;
+      gl.useProgram(prog);
+      gl.uniformMatrix3fv(locs.uGiftTurn, false, state.giftTurn);
+      gl.uniformMatrix3fv(locs.uBouquetTurn, false, state.bouquetTurn);
+      gl.uniform2f(locs.uPan, state.pan[0], state.pan[1]);
+      gl.uniform2f(locs.uProjScale, projX, projY);
+      gl.uniform1f(locs.uCamDist, CAMERA_DISTANCE);
+      gl.uniform1f(locs.uDissolve, state.dissolve);
+      gl.uniform1f(locs.uAssembleT, state.assembleT);
+      gl.uniform1f(locs.uLidOpen, state.lidOpen);
+      gl.uniform1f(locs.uLidPivotY, this.sceneData.giftBox.lidPivotY);
+      gl.uniform1f(locs.uFloatY, state.giftFloatY);
+      gl.uniform1f(locs.uDotSize, dotSize * 1.1);
+      gl.bindVertexArray(this.vaos.dissolvePart.vao);
+      gl.drawArrays(gl.POINTS, 0, this.vaos.dissolvePart.count);
+    }
+
+    // 4C. Butterfly-Trail Bouquet Weave Particles
+    if (state.assembleT > 0.001 && state.assembleT < 1.0) {
+      const prog = this.progs.weavePart;
+      const locs = this.locs.weavePart;
+      gl.useProgram(prog);
+      gl.uniformMatrix3fv(locs.uViewTilt, false, state.viewTilt);
+      gl.uniformMatrix3fv(locs.uTurn, false, state.bouquetTurn);
+      gl.uniform2f(locs.uPan, state.pan[0], state.pan[1]);
+      gl.uniform2f(locs.uProjScale, projX, projY);
+      gl.uniform1f(locs.uCamDist, CAMERA_DISTANCE);
+      gl.uniform1f(locs.uAssembleT, state.assembleT);
+      gl.uniform1f(locs.uFlight, INTRO_FLIGHT);
+      gl.uniform1f(locs.uDotSize, dotSize * 1.05);
+      gl.bindVertexArray(this.vaos.weavePart.vao);
+      gl.drawArrays(gl.POINTS, 0, this.vaos.weavePart.count);
+    }
+
+    gl.disable(gl.BLEND);
+    gl.bindVertexArray(null);
+  }
+
+  dispose() {
+    this.disposed = true;
+    if (this.rafId !== null) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+    const gl = this.gl;
+    this._disposeFBO(this.hiFBO);
+    this._disposeFBO(this.cellFBO);
+    gl.deleteTexture(this.tokenTex);
+    gl.deleteTexture(this.glyphTex);
+    gl.deleteTexture(this.petalAtlasTex);
+    gl.deleteTexture(this.curveTex);
+    for (const v of Object.values(this.vaos)) {
+      gl.deleteVertexArray(v.vao);
+      for (const b of v.bufs) gl.deleteBuffer(b);
+      if (v.idxBuf) gl.deleteBuffer(v.idxBuf);
+    }
+    gl.deleteVertexArray(this.emptyVAO);
+    for (const p of Object.values(this.progs)) {
+      gl.deleteProgram(p);
+    }
+  }
+}
