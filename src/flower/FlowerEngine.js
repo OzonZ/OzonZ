@@ -561,9 +561,9 @@ export class FlowerEngine {
   _computeState() {
     const s = this.scroll;
 
-    // Stage 1-2: Gift box opens & dissolves (0.08 -> 0.36)
-    const lidOpen = smoothstep(0.06, 0.21, s);
-    const dissolve = smoothstep(0.12, 0.36, s) * 1.24;
+    // Stage 1-2: Gift box opens & dissolves (0.06 -> 0.44, box mesh finishes by ~0.30, particles clear by 0.44)
+    const lidOpen = smoothstep(0.05, 0.19, s);
+    const dissolve = smoothstep(0.11, 0.44, s) * 1.80;
     const giftVisible = dissolve < 1.02;
     const giftFloatY = Math.sin(this.elapsed * 1.7) * 0.08 * (1 - smoothstep(0.08, 0.22, s));
 

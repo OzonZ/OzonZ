@@ -1,0 +1,321 @@
+:root {
+  color-scheme: dark;
+  --bg: #050505;
+  --ink: #fff4f8;
+  --ink-soft: rgba(255, 224, 236, 0.78);
+  --hud: rgb(190, 190, 190);
+  --hud-dim: rgb(130, 130, 130);
+  --accent-pink: rgba(250, 98, 168, 0.45);
+  --accent-cyan: rgba(150, 226, 255, 0.55);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: 'JetBrains Mono', Consolas, 'Courier New', monospace;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+  overscroll-behavior-y: none;
+}
+
+/* Tall scroll runway driving the entire gift -> dissolve -> bouquet -> bloom -> closeup journey */
+.fl-runway {
+  position: relative;
+  width: 100%;
+  height: 680vh;
+  background: var(--bg);
+}
+
+.fl-stage {
+  position: sticky;
+  top: 0;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--bg);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.fl-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: pan-y;
+}
+
+.fl-canvas:active {
+  cursor: grabbing;
+}
+
+/* ─── Screen 1 Poetic Header ("present to you / please forgive me whatever you do") ─── */
+
+.fl-hero {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  padding: clamp(2.6rem, 8vh, 5.4rem) 1.5rem 0;
+  pointer-events: none;
+  text-align: center;
+  z-index: 4;
+  will-change: transform, opacity, filter;
+}
+
+.fl-eyebrow {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.72rem;
+  letter-spacing: 0.28em;
+  text-transform: lowercase;
+  color: rgba(150, 226, 255, 0.72);
+  margin-bottom: 0.65rem;
+}
+
+.fl-title {
+  margin: 0;
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-weight: 500;
+  font-size: clamp(2.55rem, 6.2vw, 4.75rem);
+  line-height: 1.02;
+  letter-spacing: 0.02em;
+  color: var(--ink);
+  text-shadow:
+    0 0 36px rgba(250, 98, 168, 0.28),
+    0 2px 24px rgba(5, 5, 5, 0.9);
+}
+
+.fl-subtitle {
+  margin: 0.7rem 0 0;
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-style: italic;
+  font-weight: 400;
+  font-size: clamp(1.12rem, 2.3vw, 1.62rem);
+  line-height: 1.35;
+  letter-spacing: 0.03em;
+  color: var(--ink-soft);
+  text-shadow: 0 2px 18px rgba(5, 5, 5, 0.92);
+}
+
+/* ─── Subtle Scroll Prompt ─── */
+
+.fl-scroll-cue {
+  position: absolute;
+  left: 50%;
+  bottom: clamp(1.5rem, 4.5vh, 2.8rem);
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.55rem;
+  background: none;
+  border: none;
+  padding: 0.5rem 1rem;
+  color: rgba(255, 232, 242, 0.72);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.72rem;
+  letter-spacing: 0.22em;
+  cursor: pointer;
+  z-index: 6;
+  transition: color 0.25s ease;
+}
+
+.fl-scroll-cue:hover {
+  color: #ffffff;
+}
+
+.fl-scroll-line {
+  position: relative;
+  width: 1px;
+  height: 30px;
+  background: linear-gradient(
+    to bottom,
+    rgba(255, 224, 236, 0.12),
+    rgba(255, 224, 236, 0.55)
+  );
+  overflow: hidden;
+}
+
+.fl-scroll-line::after {
+  content: '';
+  position: absolute;
+  top: -10px;
+  left: 0;
+  width: 1px;
+  height: 10px;
+  background: rgb(150, 226, 255);
+  box-shadow: 0 0 8px rgb(150, 226, 255);
+  animation: fl-drop 1.9s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+
+@keyframes fl-drop {
+  0% {
+    transform: translateY(0);
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(42px);
+    opacity: 0;
+  }
+}
+
+/* ─── Whispered Stage Caption (bottom-center during bouquet journey) ─── */
+
+.fl-caption {
+  position: absolute;
+  left: 50%;
+  top: clamp(1.6rem, 4.8vh, 2.8rem);
+  transform: translateX(-50%);
+  text-align: center;
+  pointer-events: none;
+  z-index: 4;
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-style: italic;
+  font-size: clamp(1rem, 1.8vw, 1.28rem);
+  letter-spacing: 0.04em;
+  color: rgba(255, 230, 240, 0.76);
+  text-shadow: 0 2px 16px rgba(5, 5, 5, 0.95);
+  transition: opacity 0.45s ease;
+  white-space: nowrap;
+}
+
+/* ─── Bottom-Left Monospace HUD (faithful to lily_bouquet.py _draw_hud) ─── */
+
+.fl-hud {
+  position: absolute;
+  left: clamp(1rem, 3.2vw, 2.6rem);
+  bottom: clamp(1rem, 3.2vh, 2.4rem);
+  pointer-events: none;
+  z-index: 5;
+  font-family: 'JetBrains Mono', Consolas, monospace;
+  font-size: clamp(0.66rem, 1.15vw, 0.84rem);
+  line-height: 1.48;
+  letter-spacing: 0.02em;
+  text-shadow: 0 1px 10px rgba(5, 5, 5, 0.95);
+}
+
+.fl-hud-name {
+  color: var(--hud);
+}
+
+.fl-hud-stat {
+  color: var(--hud-dim);
+  white-space: pre;
+}
+
+/* ─── Bottom-Right Minimal Controls ─── */
+
+.fl-controls {
+  position: absolute;
+  right: clamp(1rem, 3.2vw, 2.6rem);
+  bottom: clamp(1rem, 3.2vh, 2.4rem);
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  z-index: 6;
+}
+
+.fl-btn {
+  appearance: none;
+  background: rgba(14, 14, 16, 0.65);
+  border: 1px solid rgba(255, 224, 236, 0.16);
+  border-radius: 999px;
+  padding: 0.38rem 0.82rem;
+  color: rgba(220, 220, 226, 0.86);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: clamp(0.64rem, 1vw, 0.74rem);
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  transition: border-color 0.2s ease, color 0.2s ease, background 0.2s ease;
+}
+
+.fl-btn:hover {
+  border-color: rgba(250, 98, 168, 0.52);
+  color: #ffffff;
+  background: rgba(30, 18, 26, 0.78);
+}
+
+.fl-btn[data-active='true'] {
+  border-color: rgba(150, 226, 255, 0.55);
+  color: rgb(150, 226, 255);
+}
+
+/* ─── Right-Edge Whisper Progress Hairline ─── */
+
+.fl-progress-rail {
+  position: absolute;
+  right: clamp(0.65rem, 1.8vw, 1.5rem);
+  top: 50%;
+  transform: translateY(-50%);
+  width: 2px;
+  height: min(140px, 24vh);
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 2px;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.fl-progress-fill {
+  width: 100%;
+  background: linear-gradient(
+    to bottom,
+    rgba(250, 98, 168, 0.85),
+    rgba(150, 226, 255, 0.9)
+  );
+  border-radius: 2px;
+  transform-origin: top center;
+}
+
+/* ─── WebGL Fallback ─── */
+
+.fl-fallback {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem;
+  text-align: center;
+  color: var(--ink-soft);
+}
+
+@media (max-width: 640px) {
+  .fl-hero {
+    padding-top: clamp(2.1rem, 7vh, 4rem);
+  }
+  .fl-hud {
+    bottom: 0.9rem;
+    left: 0.9rem;
+    font-size: 0.64rem;
+  }
+  .fl-controls {
+    bottom: 0.9rem;
+    right: 0.9rem;
+  }
+  .fl-progress-rail {
+    right: 0.45rem;
+    height: 92px;
+  }
+}
