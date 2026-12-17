@@ -110,9 +110,10 @@ function mulMat3Vec3(mColMajor, v) {
 }
 
 export class FlowerEngine {
-  constructor(canvas, onTelemetry) {
+  constructor(canvas, onTelemetry, onEnvelopeProject) {
     this.canvas = canvas;
     this.onTelemetry = onTelemetry;
+    this.onEnvelopeProject = onEnvelopeProject;
     const gl = canvas.getContext('webgl2', {
       alpha: false,
       antialias: false,
@@ -136,6 +137,13 @@ export class FlowerEngine {
     this.rafId = null;
     this.disposed = false;
     this.autoCinema = false;
+
+    // Interactive letter-in-bouquet focus & zoom state
+    this.letterMode = false;
+    this.letterFocus = 0;
+    this.letterStartYaw = 0;
+    this.letterZoomYaw = 0;
+    this.lastBouquetYaw = (START_ANGLE * Math.PI) / 180;
 
     this.width = 1;
     this.height = 1;
@@ -493,6 +501,21 @@ export class FlowerEngine {
     this.postAssembleTime = 0;
     this.dragYaw = 0;
     this.targetDragYaw = 0;
+    this.letterMode = false;
+    this.letterFocus = 0;
+  }
+
+  setLetterMode(active) {
+    if (active && !this.letterMode) {
+      const targetAz = -this.sceneData.envelope.azimuth;
+      const cur = this.lastBouquetYaw;
+      const delta = ((((targetAz - cur) % TAU) + TAU + Math.PI) % TAU) - Math.PI;
+      this.letterStartYaw = cur;
+      this.letterZoomYaw = cur + delta;
+      this.letterMode = true;
+    } else if (!active && this.letterMode) {
+      this.letterMode = false;
+    }
   }
 
   addDragYaw(deltaRad) {
@@ -525,8 +548,17 @@ export class FlowerEngine {
     const yawLerp = 1 - Math.exp(-10.0 * dt);
     this.dragYaw += (this.targetDragYaw - this.dragYaw) * yawLerp;
 
-    // Continuous living motion once full bouquet is assembled & bloomed
-    const orbitWeight = smoothstep(0.76, 0.86, this.scroll);
+    // Smoothly ramp letter focus zoom in/out
+    const focusTarget = this.letterMode ? 1 : 0;
+    const focusSpeed = this.letterMode ? 1.55 : 1.85;
+    if (this.letterFocus < focusTarget) {
+      this.letterFocus = Math.min(1, this.letterFocus + dt * focusSpeed);
+    } else if (this.letterFocus > focusTarget) {
+      this.letterFocus = Math.max(0, this.letterFocus - dt * focusSpeed);
+    }
+
+    // Continuous living motion once full bouquet is assembled & bloomed (pauses smoothly while reading letter)
+    const orbitWeight = smoothstep(0.76, 0.86, this.scroll) * (1 - smoothstep(0, 0.5, this.letterFocus));
     if (orbitWeight > 0.001) {
       this.postAssembleTime += dt * orbitWeight;
     } else if (this.scroll < 0.10) {
@@ -591,11 +623,15 @@ export class FlowerEngine {
     const finaleSpin = smoothstep(0.89, 1.0, s) * 0.95;
     const livePhase = (TAU * this.postAssembleTime) / LOOP_SECONDS;
     const rawPhase = emptyConeSpin + gardenSpin + finaleSpin + livePhase;
-    const bouquetYaw =
+    const baseBouquetYaw =
       rawPhase +
       CLOSEUP_SLOWDOWN * Math.sin(rawPhase) * 0.32 +
       (START_ANGLE * Math.PI) / 180 +
       this.dragYaw;
+
+    const lf = smoothstep(0, 1, this.letterFocus);
+    const bouquetYaw = baseBouquetYaw * (1 - lf) + this.letterZoomYaw * lf;
+    this.lastBouquetYaw = bouquetYaw;
 
     // Butterfly flight time:
     // - Spirals UP from bottom-left (-4..0s) as wrapping paper weaves (s: 0.15 -> 0.33)
@@ -628,8 +664,10 @@ export class FlowerEngine {
     }
 
     const tilt = (CAMERA_TILT * Math.PI) / 180;
-    const zoom = Math.pow(CLOSEUP_ZOOM, close);
-    const shift = (1.0 - 1.0 / zoom) / (1.0 - 1.0 / CLOSEUP_ZOOM);
+    const closeupZoom = Math.pow(CLOSEUP_ZOOM, close * (1 - lf));
+    const letterZoom = Math.pow(3.35, lf);
+    const zoom = closeupZoom * letterZoom;
+    const shift = ((1.0 - 1.0 / closeupZoom) / (1.0 - 1.0 / CLOSEUP_ZOOM)) * (1 - lf);
 
     // Gently pull back slightly only on gift screen so gift sits cleanly below headline
     const giftZoomAdjust = 1.0 - 0.16 * (1 - smoothstep(0.05, 0.22, s));
@@ -640,12 +678,23 @@ export class FlowerEngine {
     const viewTilt = buildViewTiltMat3(tilt);
 
     const heroView = mulMat3Vec3(bouquetTurn, this.heroWorld);
+    const envView = mulMat3Vec3(bouquetTurn, this.sceneData.envelope.center);
+    const envOutView = mulMat3Vec3(bouquetTurn, this.sceneData.envelope.outDir);
+
     // Shift gift box slightly lower under header; keep big bouquet centered cleanly below closing caption
     const basePanY = -CENTER_HEIGHT - 0.12 + 0.26 * (1 - smoothstep(0.03, 0.22, s));
+    const normalPanX = heroView[0] * shift;
+    const normalPanY = basePanY * (1.0 - shift) + heroView[1] * shift;
     const pan = [
-      heroView[0] * shift,
-      basePanY * (1.0 - shift) + heroView[1] * shift,
+      normalPanX * (1 - lf) + envView[0] * lf,
+      normalPanY * (1 - lf) + envView[1] * lf,
     ];
+
+    // Exact 2D CSS pixel projection of the tucked 3D envelope for 60fps floating label tracking
+    const envDepth = Math.max(CAMERA_DISTANCE - envView[2], 0.5);
+    const envScale = (this.focal * effectiveZoom) / envDepth;
+    const envScreenX = (this.width * 0.5 + envScale * (envView[0] - pan[0])) / this.dpr;
+    const envScreenY = (this.height * 0.5 - envScale * (envView[1] - pan[1])) / this.dpr;
 
     return {
       lidOpen,
@@ -654,12 +703,20 @@ export class FlowerEngine {
       giftFloatY,
       assembleT,
       flyAlpha,
-      close,
+      close: close * (1 - lf),
+      letterFocus: lf,
       zoom: effectiveZoom,
       bouquetTurn,
       giftTurn,
       viewTilt,
       pan,
+      envProjection: {
+        x: envScreenX,
+        y: envScreenY,
+        facingFront: envOutView[2] > -0.18,
+        ready: assembleT >= 0.93 && close < 0.45,
+        letterFocus: lf,
+      },
       flySeconds,
       flyBeat,
       flapRad,
@@ -681,6 +738,9 @@ export class FlowerEngine {
   _render() {
     const gl = this.gl;
     const state = this._computeState();
+    if (this.onEnvelopeProject) {
+      this.onEnvelopeProject(state.envProjection);
+    }
     const projX = (2.0 * this.focal * state.zoom) / this.width;
     const projY = (2.0 * this.focal * state.zoom) / this.height;
 
