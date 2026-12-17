@@ -13,14 +13,12 @@ import {
   CLOSEUP_LILY,
   CLOSEUP_SLOWDOWN,
   CLOSEUP_ZOOM,
-  INTRO_FLIGHT,
   INTRO_GLOW,
   INTRO_SECONDS,
   LILY_CURVE_STEPS,
   LOOP_SECONDS,
   START_ANGLE,
   TAU,
-  VIEW_WIDTH,
 } from './constants';
 import { clamp, smoothstep } from './math';
 import {
@@ -78,20 +76,15 @@ function makeBuffer(gl, data, target = gl.ARRAY_BUFFER, usage = gl.STATIC_DRAW) 
   return buf;
 }
 
-// Column-major mat3 for GLSL `uTurn * p` where math matrix is M = view(tilt) * rotY(yaw)
 function buildTurnMat3(yaw, tilt) {
   const cy = Math.cos(yaw);
   const sy = Math.sin(yaw);
   const cx = Math.cos(tilt);
   const sx = Math.sin(tilt);
-  // Rows of M = view * rotY:
-  // r0 = [cy,     0,   sy    ]
-  // r1 = [sx*sy,  cx, -sx*cy ]
-  // r2 = [-cx*sy, sx,  cx*cy ]
   return new Float32Array([
-    cy, sx * sy, -cx * sy, // col 0
-    0, cx, sx, // col 1
-    sy, -sx * cy, cx * cy, // col 2
+    cy, sx * sy, -cx * sy,
+    0, cx, sx,
+    sy, -sx * cy, cx * cy,
   ]);
 }
 
@@ -99,13 +92,12 @@ function buildViewTiltMat3(tilt) {
   return buildTurnMat3(0, tilt);
 }
 
-// Convert Python row-vector frame (rows = [r0, r1, r2]) into GLSL mat3 so `mat3 * local == local @ frame`
 function frameToGlMat3(frame) {
   const [r0, r1, r2] = frame;
   return new Float32Array([
-    r0[0], r0[1], r0[2], // col 0 = r0
-    r1[0], r1[1], r1[2], // col 1 = r1
-    r2[0], r2[1], r2[2], // col 2 = r2
+    r0[0], r0[1], r0[2],
+    r1[0], r1[1], r1[2],
+    r2[0], r2[1], r2[2],
   ]);
 }
 
@@ -133,7 +125,6 @@ export class FlowerEngine {
     }
     this.gl = gl;
 
-    // Interactive state
     this.targetScroll = 0;
     this.scroll = 0;
     this.dragYaw = 0;
@@ -149,26 +140,23 @@ export class FlowerEngine {
     this.width = 1;
     this.height = 1;
     this.dpr = 1;
-    this.cellW = 6;
-    this.cellH = 10;
+    this.cellW = 4;
+    this.cellH = 7;
     this.cols = 1;
     this.rows = 1;
     this.focal = 1000;
 
-    // Build all procedural 3D geometry & particle data
     this.sceneData = buildAllSceneData();
     this._initPrograms();
     this._initTextures();
     this._initGeometryVAOs();
     this._initLilyUniformCache();
 
-    // Dynamic lily curve upload buffer
     this.bloomArray = new Float32Array(this.sceneData.lilies.count);
     this.curveData = new Float32Array(
       (LILY_CURVE_STEPS + 1) * this.sceneData.lilies.count * 2 * 4
     );
 
-    // Hero lily world center for closeup camera pan
     const heroIdx = CLOSEUP_LILY;
     const heroOrigin = this.sceneData.lilies.origins[heroIdx];
     const heroAxis = this.sceneData.lilies.frames[heroIdx][1];
@@ -180,7 +168,6 @@ export class FlowerEngine {
 
     this.resize();
 
-    // Refresh monospace font atlas once web fonts finish loading
     if (document.fonts && document.fonts.ready) {
       document.fonts.ready.then(() => {
         if (!this.disposed) this._uploadGlyphAtlas();
@@ -203,7 +190,6 @@ export class FlowerEngine {
       ambientPart: createProgram(gl, AMBIENT_PARTICLE_VS, PARTICLE_FS),
     };
 
-    // Cache uniform locations per program
     this.locs = {};
     for (const [name, prog] of Object.entries(this.progs)) {
       const count = gl.getProgramParameter(prog, gl.ACTIVE_UNIFORMS);
@@ -221,7 +207,6 @@ export class FlowerEngine {
   _initTextures() {
     const gl = this.gl;
 
-    // 1. ASCII token table texture
     this.asciiTables = buildAsciiTables();
     this.tokenTex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, this.tokenTex);
@@ -242,11 +227,9 @@ export class FlowerEngine {
       this.asciiTables.tableData
     );
 
-    // 2. Crisp bold monospace glyph atlas texture
     this.glyphTex = gl.createTexture();
     this._uploadGlyphAtlas();
 
-    // 3. Lily petal color & freckle atlas (1024x512 RGBA8)
     const pa = this.sceneData.lilies.petalAtlas;
     this.petalAtlasTex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, this.petalAtlasTex);
@@ -267,7 +250,6 @@ export class FlowerEngine {
       pa.data
     );
 
-    // 4. Dynamic lily curve lookup texture (RGBA32F, NEAREST - 100% core WebGL2)
     this.curveTex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, this.curveTex);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
@@ -289,14 +271,18 @@ export class FlowerEngine {
 
   _uploadGlyphAtlas() {
     const gl = this.gl;
-    const atlasCanvas = renderGlyphAtlasCanvas(this.asciiTables.chars, 36, 54);
+    // Render glyph atlas crisp at 2x current physical cell dimensions with mipmaps
+    const gw = Math.max(12, Math.min(36, this.cellW * 2));
+    const gh = Math.max(20, Math.min(54, this.cellH * 2));
+    const atlasCanvas = renderGlyphAtlasCanvas(this.asciiTables.chars, gw, gh);
     gl.bindTexture(gl.TEXTURE_2D, this.glyphTex);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, atlasCanvas);
+    gl.generateMipmap(gl.TEXTURE_2D);
   }
 
   _initLilyUniformCache() {
@@ -415,7 +401,6 @@ export class FlowerEngine {
       },
     };
 
-    // Empty VAO for fullscreen triangle passes
     this.emptyVAO = gl.createVertexArray();
   }
 
@@ -473,20 +458,25 @@ export class FlowerEngine {
     this.canvas.width = this.width;
     this.canvas.height = this.height;
 
-    // Responsive monospace cell dimensions matching lily_bouquet.py proportion
+    // Fine high-density ASCII grid (~130-175 rows vertically, crisp legible bold code tokens)
     const minDim = Math.min(cssW, cssH);
-    const cellHCss = clamp(Math.round(minDim * 0.0112), 8, 11);
-    const cellWCss = Math.max(5, Math.round(cellHCss * 0.62));
+    const cellHCss = dpr >= 1.5
+      ? clamp(minDim * 0.0066, 5.5, 6.8)
+      : clamp(Math.round(minDim * 0.0074), 6, 7);
+    const cellWCss = dpr >= 1.5
+      ? cellHCss * 0.60
+      : Math.max(4, Math.round(cellHCss * 0.60));
     this.cellW = Math.max(4, Math.round(cellWCss * dpr));
-    this.cellH = Math.max(7, Math.round(cellHCss * dpr));
-    this.cols = Math.max(20, Math.ceil(this.width / this.cellW));
-    this.rows = Math.max(20, Math.ceil(this.height / this.cellH));
+    this.cellH = Math.max(6, Math.round(cellHCss * dpr));
+    this.cols = Math.max(24, Math.ceil(this.width / this.cellW));
+    this.rows = Math.max(24, Math.ceil(this.height / this.cellH));
 
-    // Fit full bouquet + butterfly cleanly on both desktop landscape and mobile portrait
-    const focalX = (this.width / VIEW_WIDTH) * CAMERA_DISTANCE;
-    const focalY = (this.height / 9.8) * CAMERA_DISTANCE;
+    // Larger, grander bouquet framing filling ~88% of viewport height
+    const focalX = (this.width / 5.45) * CAMERA_DISTANCE;
+    const focalY = (this.height / 7.95) * CAMERA_DISTANCE;
     this.focal = Math.min(focalX, focalY);
 
+    this._uploadGlyphAtlas();
     this._disposeFBO(this.hiFBO);
     this._disposeFBO(this.cellFBO);
     this.hiFBO = this._createMRTFramebuffer(this.cols * 2, this.rows * 2, true);
@@ -495,6 +485,14 @@ export class FlowerEngine {
 
   setScroll(p) {
     this.targetScroll = clamp(p, 0, 1);
+  }
+
+  resetToStart() {
+    this.scroll = 0;
+    this.targetScroll = 0;
+    this.postAssembleTime = 0;
+    this.dragYaw = 0;
+    this.targetDragYaw = 0;
   }
 
   addDragYaw(deltaRad) {
@@ -522,22 +520,19 @@ export class FlowerEngine {
   _step(dt, now) {
     this.elapsed += dt;
 
-    // Smooth inertia on scroll & drag yaw
     const scrollLerp = 1 - Math.exp(-8.5 * dt);
     this.scroll += (this.targetScroll - this.scroll) * scrollLerp;
     const yawLerp = 1 - Math.exp(-10.0 * dt);
     this.dragYaw += (this.targetDragYaw - this.dragYaw) * yawLerp;
 
-    // Integrate post-assemble orbit clock smoothly once bouquet is mostly woven
-    const orbitWeight = smoothstep(0.56, 0.66, this.scroll);
+    // Continuous living motion once full bouquet is assembled & bloomed
+    const orbitWeight = smoothstep(0.76, 0.86, this.scroll);
     if (orbitWeight > 0.001) {
       this.postAssembleTime += dt * orbitWeight;
-    } else if (this.scroll < 0.12) {
-      // Reset smoothly when scrolling all the way back to unopened gift box
+    } else if (this.scroll < 0.10) {
       this.postAssembleTime *= Math.exp(-4.0 * dt);
     }
 
-    // Emit HUD telemetry at ~20Hz so React never re-renders at 60Hz
     if (this.onTelemetry && now - this.lastHudTs > 50) {
       this.lastHudTs = now;
       const state = this._computeState();
@@ -545,8 +540,8 @@ export class FlowerEngine {
         this.cols *
           this.rows *
           (state.dissolve < 0.95
-            ? 0.24 * (1 - state.dissolve * 0.7) + 0.34 * state.assembleT
-            : 0.34 * Math.min(1, state.assembleT * 1.15) * (1 + 0.55 * state.close))
+            ? 0.22 * (1 - state.dissolve * 0.72) + 0.30 * state.assembleT
+            : (0.15 + 0.24 * state.assembleT) * (1 + 0.55 * state.close))
       );
       this.onTelemetry({
         scroll: this.scroll,
@@ -561,55 +556,71 @@ export class FlowerEngine {
   _computeState() {
     const s = this.scroll;
 
-    // Stage 1-2: Gift box opens & dissolves (0.06 -> 0.44, box mesh finishes by ~0.30, particles clear by 0.44)
-    const lidOpen = smoothstep(0.05, 0.19, s);
-    const dissolve = smoothstep(0.11, 0.44, s) * 1.80;
+    // Stage 1–2: Gift box opens & dissolves into pink/cyan stardust (0.06 -> 0.34)
+    const lidOpen = smoothstep(0.05, 0.16, s);
+    const dissolve = smoothstep(0.09, 0.35, s) * 1.84;
     const giftVisible = dissolve < 1.02;
-    const giftFloatY = Math.sin(this.elapsed * 1.7) * 0.08 * (1 - smoothstep(0.08, 0.22, s));
+    const giftFloatY = Math.sin(this.elapsed * 1.7) * 0.08 * (1 - smoothstep(0.07, 0.20, s));
 
-    // Stage 3: Butterfly enters & weaves bouquet (0.18 -> 0.60)
-    const assembleT = smoothstep(0.17, 0.59, s);
-    const flyAlpha = smoothstep(0.15, 0.23, s);
+    // Stage 3: Empty pink wrapping cone & satin bow weave ONLY (0.15 -> 0.32 -> assembleT 0..0.275)
+    // Stage 4: Empty wrapped bouquet rotates by itself (0.32 -> 0.41 -> assembleT holds ~0.275..0.292)
+    // Stage 5: Stems, foliage, leaves, roses, and lilies emerge ONE BY ONE (0.41 -> 0.79 -> assembleT 0.292..1.0)
+    const wrapPhase = smoothstep(0.15, 0.32, s) * 0.275;
+    const holdPhase = smoothstep(0.32, 0.41, s) * 0.017;
+    const gardenPhase = smoothstep(0.41, 0.79, s) * 0.708;
+    const assembleT = clamp(wrapPhase + holdPhase + gardenPhase, 0, 1);
 
-    // Stage 4: Lilies bloom open progressively (0.46 -> 0.78)
-    const bloomDrive = smoothstep(0.45, 0.78, s);
+    const flyAlpha = smoothstep(0.14, 0.22, s);
 
-    // Stage 5: Hero Lily #1 Closeup zoom (0.76 -> 0.97)
-    const closeIn = smoothstep(0.76, 0.85, s);
-    const closeOut = 1.0 - smoothstep(0.91, 0.985, s);
-    const scrollClose = closeIn * closeOut;
-    const close = scrollClose;
+    // Stage 6: Hero Lily #1 closeup zoom (0.82 -> 0.96), then pull back to full bouquet
+    const closeIn = smoothstep(0.82, 0.88, s);
+    const closeOut = 1.0 - smoothstep(0.92, 0.985, s);
+    const close = closeIn * closeOut;
 
     // Camera yaw:
-    // Gift box slowly turns gently on Screen 1
-    const giftYaw = 0.52 + this.elapsed * 0.26 + this.dragYaw;
+    // Gift box turns gently on Screen 1
+    const giftYaw = 0.54 + this.elapsed * 0.26 + this.dragYaw;
 
-    // Bouquet yaw:
-    // Starts at START_ANGLE (30°), rotates through +180° (to 210° so Hero Lily #1 faces camera!)
-    // during scroll 0.24 -> 0.86, then continues smoothly with live post-assemble rotation
+    // Bouquet yaw choreography:
+    // - Starts at START_ANGLE (30° showing ribbon bow)
+    // - Empty cone turns gracefully ~75° during 0.31 -> 0.42 BEFORE stems/flowers grow!
+    // - Continues rotating smoothly as stems, roses, and lilies grow one by one
+    // - Aligns Hero Lily #1 straight to camera (~210°) at closeup (s = 0.89), then rotates freely forever
+    const emptyConeSpin = smoothstep(0.30, 0.43, s) * 1.25;
+    const gardenSpin = smoothstep(0.43, 0.89, s) * 2.02;
+    const finaleSpin = smoothstep(0.89, 1.0, s) * 0.95;
     const livePhase = (TAU * this.postAssembleTime) / LOOP_SECONDS;
-    const scrollTurn = smoothstep(0.22, 0.96, s) * Math.PI * 1.32;
-    const rawPhase = scrollTurn + livePhase;
+    const rawPhase = emptyConeSpin + gardenSpin + finaleSpin + livePhase;
     const bouquetYaw =
       rawPhase +
-      CLOSEUP_SLOWDOWN * Math.sin(rawPhase) * 0.45 +
+      CLOSEUP_SLOWDOWN * Math.sin(rawPhase) * 0.32 +
       (START_ANGLE * Math.PI) / 180 +
       this.dragYaw;
 
-    // Butterfly flight time: smoothly links intro spiral (-4..0s) to live orbit (0..inf)
-    const flySeconds = (assembleT - 1.0) * INTRO_SECONDS + this.postAssembleTime;
+    // Butterfly flight time:
+    // - Spirals UP from bottom-left (-4..0s) as wrapping paper weaves (s: 0.15 -> 0.33)
+    // - Orbits smoothly overhead as stems, leaves, roses, and lilies grow (s: 0.33 -> 0.82)
+    // - Continues live orbiting seamlessly forever
+    let flySeconds;
+    if (s < 0.33) {
+      const f = smoothstep(0.15, 0.33, s);
+      flySeconds = (f - 1.0) * INTRO_SECONDS;
+    } else {
+      const orbitProgress = smoothstep(0.33, 0.82, s) * LOOP_SECONDS * 0.92;
+      flySeconds = orbitProgress + this.postAssembleTime;
+    }
     const flyBeat = Math.sin(
       (BUTTERFLY_FLAPS * TAU * (this.elapsed * 0.92)) / LOOP_SECONDS
     );
     const flapRad = ((24 + 40 * flyBeat) * Math.PI) / 180;
 
-    // Per-lily bloom values with ripple & live breathing
+    // Per-lily bloom: each lily unfurls smoothly right after its own stem & bud materialize!
     let bloomSum = 0;
-    const count = this.sceneData.lilies.count;
-    const offsets = this.sceneData.lilies.offsets;
+    const { count, offsets, lilyStarts } = this.sceneData.lilies;
+    const postBloomBoost = 0.16 * smoothstep(0.75, 0.84, s);
     for (let i = 0; i < count; i++) {
-      const order = 0.30 * (1 - i / Math.max(count - 1, 1));
-      const opened = smoothstep(0, 1, bloomDrive * 1.30 - order);
+      const start = lilyStarts[i];
+      const opened = smoothstep(start + 0.02, start + 0.15, assembleT + postBloomBoost);
       const breath = 1.0 - BREATH * (0.5 + 0.5 * Math.sin(2 * this.elapsed * 0.65 + offsets[i]));
       const val = opened * breath;
       this.bloomArray[i] = val;
@@ -620,8 +631,8 @@ export class FlowerEngine {
     const zoom = Math.pow(CLOSEUP_ZOOM, close);
     const shift = (1.0 - 1.0 / zoom) / (1.0 - 1.0 / CLOSEUP_ZOOM);
 
-    // Subtle zoom-out on gift screen so gift sits gracefully below headline
-    const giftZoomAdjust = 1.0 - 0.08 * (1 - smoothstep(0.05, 0.24, s));
+    // Gently pull back slightly only on gift screen so gift sits cleanly below headline
+    const giftZoomAdjust = 1.0 - 0.16 * (1 - smoothstep(0.05, 0.22, s));
     const effectiveZoom = zoom * giftZoomAdjust;
 
     const bouquetTurn = buildTurnMat3(bouquetYaw, tilt);
@@ -629,8 +640,8 @@ export class FlowerEngine {
     const viewTilt = buildViewTiltMat3(tilt);
 
     const heroView = mulMat3Vec3(bouquetTurn, this.heroWorld);
-    // Gently shift framing slightly lower on Screen 1 so headline breathes above the gift box
-    const basePanY = -CENTER_HEIGHT + 0.32 * (1 - smoothstep(0.02, 0.22, s));
+    // Shift gift box slightly lower under header; keep big bouquet centered cleanly below closing caption
+    const basePanY = -CENTER_HEIGHT - 0.12 + 0.26 * (1 - smoothstep(0.03, 0.22, s));
     const pan = [
       heroView[0] * shift,
       basePanY * (1.0 - shift) + heroView[1] * shift,
@@ -653,7 +664,7 @@ export class FlowerEngine {
       flyBeat,
       flapRad,
       bloomMean: bloomSum / count,
-      displayYaw: s < 0.20 ? giftYaw : bouquetYaw,
+      displayYaw: s < 0.18 ? giftYaw : bouquetYaw,
     };
   }
 
@@ -686,7 +697,6 @@ export class FlowerEngine {
     gl.clearBufferfv(gl.COLOR, 1, [0, 0, 0, 0]);
     gl.clearBufferfi(gl.DEPTH_STENCIL, 0, 1.0, 0);
 
-    // 1A. Gift Box (visible during Screen 1 & dissolve)
     if (state.giftVisible) {
       const prog = this.progs.gift;
       const locs = this.locs.gift;
@@ -700,9 +710,7 @@ export class FlowerEngine {
       gl.drawElements(gl.TRIANGLES, this.vaos.gift.count, gl.UNSIGNED_INT, 0);
     }
 
-    // 1B. Bouquet meshes (once assembly starts)
     if (state.assembleT > 0.001) {
-      // Upload dynamic lily curves DataTexture
       fillLilyCurves(this.bloomArray, this.curveData);
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, this.curveTex);
@@ -718,20 +726,18 @@ export class FlowerEngine {
         this.curveData
       );
 
-      // Static bouquet: paper, ribbon, leaves, roses
       {
         const prog = this.progs.static;
         const locs = this.locs.static;
         gl.useProgram(prog);
         this._setCommonProj(locs, state.bouquetTurn, state);
         gl.uniform1f(locs.uAssembleT, state.assembleT);
-        gl.uniform1f(locs.uIntroSeconds, INTRO_SECONDS);
+        gl.uniform1f(locs.uIntroSeconds, INTRO_SECONDS * 1.45);
         gl.uniform1f(locs.uIntroGlow, INTRO_GLOW);
         gl.bindVertexArray(this.vaos.static.vao);
         gl.drawElements(gl.TRIANGLES, this.vaos.static.count, gl.UNSIGNED_INT, 0);
       }
 
-      // Animated lily petals + dew drops
       {
         const prog = this.progs.lilyPetal;
         const locs = this.locs.lilyPetal;
@@ -744,25 +750,22 @@ export class FlowerEngine {
         gl.uniform1fv(locs.uLilySizes, this.lilySizesFlat);
         gl.uniform1fv(locs.uLilyBlooms, this.bloomArray);
         gl.uniform1f(locs.uAssembleT, state.assembleT);
-        gl.uniform1f(locs.uIntroSeconds, INTRO_SECONDS);
+        gl.uniform1f(locs.uIntroSeconds, INTRO_SECONDS * 1.45);
         gl.uniform1f(locs.uIntroGlow, INTRO_GLOW);
 
         gl.activeTexture(gl.TEXTURE1);
         gl.bindTexture(gl.TEXTURE_2D, this.petalAtlasTex);
         gl.uniform1i(locs.uPetalAtlas, 1);
 
-        // Petals
         gl.uniform1i(locs.uIsDew, 0);
         gl.bindVertexArray(this.vaos.lilyPetal.vao);
         gl.drawElements(gl.TRIANGLES, this.vaos.lilyPetal.count, gl.UNSIGNED_INT, 0);
 
-        // Dew drops
         gl.uniform1i(locs.uIsDew, 1);
         gl.bindVertexArray(this.vaos.lilyDew.vao);
         gl.drawElements(gl.TRIANGLES, this.vaos.lilyDew.count, gl.UNSIGNED_INT, 0);
       }
 
-      // Animated lily stamens & pistils
       {
         const prog = this.progs.stamen;
         const locs = this.locs.stamen;
@@ -773,21 +776,19 @@ export class FlowerEngine {
         gl.uniform1fv(locs.uLilySizes, this.lilySizesFlat);
         gl.uniform1fv(locs.uLilyBlooms, this.bloomArray);
         gl.uniform1f(locs.uAssembleT, state.assembleT);
-        gl.uniform1f(locs.uIntroSeconds, INTRO_SECONDS);
+        gl.uniform1f(locs.uIntroSeconds, INTRO_SECONDS * 1.45);
         gl.uniform1f(locs.uIntroGlow, INTRO_GLOW);
         gl.bindVertexArray(this.vaos.stamen.vao);
         gl.drawElements(gl.TRIANGLES, this.vaos.stamen.count, gl.UNSIGNED_INT, 0);
       }
     }
 
-    // 1C. Blue Morpho Butterfly
     if (state.flyAlpha > 0.01) {
       const { frame, where } = butterflyFrameAndPos(state.flySeconds);
       const bobY = -0.05 * state.flyBeat;
       const prog = this.progs.butterfly;
       const locs = this.locs.butterfly;
       gl.useProgram(prog);
-      // Butterfly uses only viewTilt (orbits independently in world space)
       this._setCommonProj(locs, state.viewTilt, state);
       gl.uniformMatrix3fv(locs.uFlyFrame, false, frameToGlMat3(frame));
       gl.uniform3f(locs.uFlyPos, where[0], where[1] + bobY, where[2]);
@@ -814,7 +815,6 @@ export class FlowerEngine {
       gl.bindTexture(gl.TEXTURE_2D, this.hiFBO.depthMatTex);
       gl.uniform1i(locs.uHiDepthMat, 1);
       gl.uniform1f(locs.uZoom, state.zoom);
-
       gl.bindVertexArray(this.emptyVAO);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
@@ -857,9 +857,8 @@ export class FlowerEngine {
     // ─── PASS 4: GPU Stardust & Dissolving Gift-Box Particles ────────────────
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
-    const dotSize = 3.1 * this.dpr;
+    const dotSize = 2.8 * this.dpr;
 
-    // 4A. Ambient stardust motes
     {
       const prog = this.progs.ambientPart;
       const locs = this.locs.ambientPart;
@@ -874,7 +873,6 @@ export class FlowerEngine {
       gl.drawArrays(gl.POINTS, 0, this.vaos.ambientPart.count);
     }
 
-    // 4B. Gift Box Dissolve Swirl Particles
     if (state.dissolve > 0.001 && state.dissolve < 1.9) {
       const prog = this.progs.dissolvePart;
       const locs = this.locs.dissolvePart;
@@ -889,12 +887,11 @@ export class FlowerEngine {
       gl.uniform1f(locs.uLidOpen, state.lidOpen);
       gl.uniform1f(locs.uLidPivotY, this.sceneData.giftBox.lidPivotY);
       gl.uniform1f(locs.uFloatY, state.giftFloatY);
-      gl.uniform1f(locs.uDotSize, dotSize * 1.1);
+      gl.uniform1f(locs.uDotSize, dotSize * 1.05);
       gl.bindVertexArray(this.vaos.dissolvePart.vao);
       gl.drawArrays(gl.POINTS, 0, this.vaos.dissolvePart.count);
     }
 
-    // 4C. Butterfly-Trail Bouquet Weave Particles
     if (state.assembleT > 0.001 && state.assembleT < 1.0) {
       const prog = this.progs.weavePart;
       const locs = this.locs.weavePart;
@@ -905,7 +902,7 @@ export class FlowerEngine {
       gl.uniform2f(locs.uProjScale, projX, projY);
       gl.uniform1f(locs.uCamDist, CAMERA_DISTANCE);
       gl.uniform1f(locs.uAssembleT, state.assembleT);
-      gl.uniform1f(locs.uFlight, INTRO_FLIGHT);
+      gl.uniform1f(locs.uFlight, 0.11);
       gl.uniform1f(locs.uDotSize, dotSize * 1.05);
       gl.bindVertexArray(this.vaos.weavePart.vao);
       gl.drawArrays(gl.POINTS, 0, this.vaos.weavePart.count);

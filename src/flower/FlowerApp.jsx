@@ -59,6 +59,11 @@ export default function FlowerApp() {
     const onResize = () => engine.resize();
     window.addEventListener('resize', onResize, { passive: true });
 
+    // Always disable native browser scroll restoration so F5 / Ctrl+R restarts at "present to you"
+    if ('scrollRestoration' in window.history) {
+      window.history.scrollRestoration = 'manual';
+    }
+
     const syncScroll = () => {
       const runway = runwayRef.current;
       if (!runway) return;
@@ -67,19 +72,50 @@ export default function FlowerApp() {
       engine.setScroll(p);
     };
 
+    const forceTop = () => {
+      window.scrollTo(0, 0);
+      document.documentElement.scrollTop = 0;
+      document.body.scrollTop = 0;
+      engine.resetToStart();
+    };
+
     // Optional query parameter ?p=0.0..1.0 to start at a specific scroll stage
     const params = new URLSearchParams(window.location.search);
+    const hasExplicitP = params.has('p');
     const initialP = parseFloat(params.get('p') ?? '');
-    if (!Number.isNaN(initialP) && runwayRef.current) {
+    let resetRaf1 = null;
+    let resetRaf2 = null;
+
+    if (hasExplicitP && !Number.isNaN(initialP) && runwayRef.current) {
       const clampedP = clamp(initialP, 0, 1);
       const maxScroll = Math.max(runwayRef.current.offsetHeight - window.innerHeight, 1);
       window.scrollTo(0, Math.round(clampedP * maxScroll));
       engine.scroll = clampedP;
       engine.targetScroll = clampedP;
     } else {
-      syncScroll();
+      forceTop();
+      // Guard against delayed browser scroll restoration after DOMContentLoaded / load
+      resetRaf1 = requestAnimationFrame(() => {
+        forceTop();
+        resetRaf2 = requestAnimationFrame(forceTop);
+      });
     }
+
+    const onBeforeUnload = () => {
+      if (!hasExplicitP) {
+        window.scrollTo(0, 0);
+      }
+    };
+    const mountTime = performance.now();
+    const onPageShow = (e) => {
+      if (!hasExplicitP && (e.persisted || performance.now() - mountTime < 600)) {
+        forceTop();
+      }
+    };
+
     window.addEventListener('scroll', syncScroll, { passive: true });
+    window.addEventListener('beforeunload', onBeforeUnload);
+    window.addEventListener('pageshow', onPageShow);
 
     // Cancel auto-cinema immediately on manual wheel / touch input
     const onManualInput = () => {
@@ -96,8 +132,12 @@ export default function FlowerApp() {
     return () => {
       window.removeEventListener('resize', onResize);
       window.removeEventListener('scroll', syncScroll);
+      window.removeEventListener('beforeunload', onBeforeUnload);
+      window.removeEventListener('pageshow', onPageShow);
       window.removeEventListener('wheel', onManualInput);
       window.removeEventListener('touchstart', onManualInput);
+      if (resetRaf1 !== null) cancelAnimationFrame(resetRaf1);
+      if (resetRaf2 !== null) cancelAnimationFrame(resetRaf2);
       if (autoScrollRafRef.current !== null) {
         cancelAnimationFrame(autoScrollRafRef.current);
         autoScrollRafRef.current = null;
@@ -123,8 +163,8 @@ export default function FlowerApp() {
     if (engineRef.current) engineRef.current.setAutoCinema(true);
 
     let lastTs = performance.now();
-    // Smooth ~16 second full cinematic glide from gift box -> dissolve -> weave -> bloom -> closeup -> bouquet
-    const speedPerSec = maxScroll / 16.5;
+    // Smooth ~22 second cinematic glide so empty cone spin + stems + roses + lilies + closeup all shine
+    const speedPerSec = maxScroll / 22.0;
 
     const step = (now) => {
       const dt = Math.min((now - lastTs) / 1000, 0.05);
