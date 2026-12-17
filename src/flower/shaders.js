@@ -144,8 +144,8 @@ ${COMMON_SHADE}
 void main() {
   float age = 10.0;
   if (uAssembleT < 1.0) {
-    float jitter = (hash31(floor(vWorldPos * 14.0)) - 0.5) * 0.06;
-    float arrive = clamp(vArrive + jitter, 0.22, 0.99);
+    float jitter = (hash31(floor(vWorldPos * 18.0)) - 0.5) * 0.028;
+    float arrive = clamp(vArrive + jitter, 0.015, 0.99);
     age = (uAssembleT - arrive) * uIntroSeconds;
     if (age < 0.0) discard;
   }
@@ -373,8 +373,8 @@ ${COMMON_SHADE}
 void main() {
   float age = 10.0;
   if (uAssembleT < 1.0) {
-    float jitter = (hash31(floor(vWorldPos * 14.0)) - 0.5) * 0.06;
-    float arrive = clamp(vArrive + jitter, 0.22, 0.99);
+    float jitter = (hash31(floor(vWorldPos * 18.0)) - 0.5) * 0.028;
+    float arrive = clamp(vArrive + jitter, 0.015, 0.99);
     age = (uAssembleT - arrive) * uIntroSeconds;
     if (age < 0.0) discard;
   }

@@ -4,7 +4,6 @@ import {
   DEW_PER_PETAL,
   DOME_CENTER,
   GOLDEN,
-  INTRO_FLIGHT,
   INTRO_SECONDS,
   INTRO_TURNS,
   LEAF_COUNT,
@@ -155,14 +154,11 @@ function buildTubeGrid(path, radiusProfile, nSegs, mSides) {
   return { grid, nrms, rows: nSegs, cols: mSides };
 }
 
-// ─── Intro Arrival Timing (matches Scene._intro_plan + Intro.__init__) ───────
+// ─── Staged Arrival Helpers (0.03..0.26 wrapper, 0.30..0.55 stems/leaves, 0.47..0.71 roses, 0.66..0.96 lilies)
 
-function computeArrive(y, materialId) {
-  const climb = clamp((y + 5.2) / 7.0, 0, 1);
-  const isWrap = materialId === MAT.PAPER || materialId === MAT.RIBBON;
-  const isLily = materialId === MAT.LILY || materialId === MAT.STAMEN || materialId === MAT.DEW;
-  const raw = isWrap ? 0.70 * climb : isLily ? 0.02 + 0.80 * climb : 0.05 + 0.80 * climb;
-  return INTRO_FLIGHT + clamp(raw, 0, 1) * (0.98 - INTRO_FLIGHT);
+function computeWrapArrive(y) {
+  const climb = clamp((y + 5.2) / 5.75, 0, 1);
+  return 0.03 + 0.23 * climb;
 }
 
 // ─── 1. 3D Sculpted Gift Box ("present to you") ──────────────────────────────
@@ -171,7 +167,7 @@ function addBeveledBox(builder, samples, rng, cx, cy, cz, w, h, d, lightCol, dar
   const hw = w * 0.5;
   const hh = h * 0.5;
   const hd = d * 0.5;
-  const bevel = 0.065;
+  const bevel = 0.075;
 
   const faces = [
     { u: [1, 0, 0], v: [0, 1, 0], n: [0, 0, 1], su: hw, sv: hh, sn: hd },
@@ -182,7 +178,7 @@ function addBeveledBox(builder, samples, rng, cx, cy, cz, w, h, d, lightCol, dar
     { u: [1, 0, 0], v: [0, 0, 1], n: [0, -1, 0], su: hw, sv: hd, sn: hh },
   ];
 
-  const segs = 14;
+  const segs = 16;
   for (const f of faces) {
     const grid = [];
     const nrms = [];
@@ -191,7 +187,6 @@ function addBeveledBox(builder, samples, rng, cx, cy, cz, w, h, d, lightCol, dar
       const vt = (r / segs) * 2 - 1;
       for (let c = 0; c <= segs; c++) {
         const ut = (c / segs) * 2 - 1;
-        // Soft pillowed bevel near face borders
         const edgeU = smoothstep(0.84, 1.0, Math.abs(ut));
         const edgeV = smoothstep(0.84, 1.0, Math.abs(vt));
         const pull = (edgeU + edgeV) * bevel * 0.42;
@@ -214,9 +209,8 @@ function addBeveledBox(builder, samples, rng, cx, cy, cz, w, h, d, lightCol, dar
     }
     builder.addGrid(grid, nrms, cols, segs + 1, segs + 1, matId, dissolveFn, false, groupFlag);
 
-    // Sample particles uniformly across this face
     const faceArea = 4 * f.su * f.sv;
-    const count = Math.round(faceArea * 210);
+    const count = Math.round(faceArea * 185);
     for (let k = 0; k < count; k++) {
       const ut = rng.uniform(-1, 1);
       const vt = rng.uniform(-1, 1);
@@ -236,11 +230,9 @@ function addBeveledBox(builder, samples, rng, cx, cy, cz, w, h, d, lightCol, dar
 }
 
 function addBoxRibbonBand(builder, samples, rng, cx, cy, cz, w, h, d, bandW, axis, groupFlag, dissolveFn) {
-  // axis === 'x' wraps around Y-Z perimeter (runs along X=0, width along X)
-  // axis === 'z' wraps around X-Y perimeter (runs along Z=0, width along Z)
-  const hw = w * 0.5 + 0.028;
-  const hh = h * 0.5 + 0.028;
-  const hd = d * 0.5 + 0.028;
+  const hw = w * 0.5 + 0.032;
+  const hh = h * 0.5 + 0.032;
+  const hd = d * 0.5 + 0.032;
   const hb = bandW * 0.5;
   const strips = axis === 'x'
     ? [
@@ -256,8 +248,8 @@ function addBoxRibbonBand(builder, samples, rng, cx, cy, cz, w, h, d, bandW, axi
         { p0: [cx + hw, cy - hh, cz], p1: [cx - hw, cy - hh, cz], u: [0, 0, 1], n: [0, -1, 0] },
       ];
 
-  const rows = 10;
-  const colsN = 7;
+  const rows = 12;
+  const colsN = 8;
   for (const st of strips) {
     const grid = [];
     const nrms = [];
@@ -267,7 +259,7 @@ function addBoxRibbonBand(builder, samples, rng, cx, cy, cz, w, h, d, bandW, axi
       const mid = mix3(st.p0, st.p1, t);
       for (let c = 0; c < colsN; c++) {
         const v = (c / (colsN - 1)) * 2 - 1;
-        const arch = 0.016 * (1 - v * v);
+        const arch = 0.018 * (1 - v * v);
         const p = [
           mid[0] + st.u[0] * v * hb + st.n[0] * arch,
           mid[1] + st.u[1] * v * hb + st.n[1] * arch,
@@ -305,26 +297,24 @@ export function buildGiftBox() {
   const builder = new MeshBuilder();
   const samples = [];
 
-  const boxCenterY = -1.42;
-  const bodyW = 2.28;
-  const bodyH = 1.88;
-  const bodyD = 2.28;
+  const boxCenterY = -1.75;
+  const bodyW = 2.48;
+  const bodyH = 2.02;
+  const bodyD = 2.48;
 
-  const lidW = 2.48;
-  const lidH = 0.50;
-  const lidD = 2.48;
+  const lidW = 2.72;
+  const lidH = 0.56;
+  const lidD = 2.72;
   const lidCenterY = boxCenterY + bodyH * 0.5 + lidH * 0.34;
-  const bowBaseY = lidCenterY + lidH * 0.5 + 0.04;
+  const bowBaseY = lidCenterY + lidH * 0.5 + 0.05;
 
-  // Dissolve sweeps gracefully from top bow & lid down through base with spiral ripple
   const dissolveFn = (p) => {
-    const hNorm = clamp((p[1] - (boxCenterY - bodyH * 0.5)) / 3.3, 0, 1);
+    const hNorm = clamp((p[1] - (boxCenterY - bodyH * 0.5)) / 3.9, 0, 1);
     const angle = Math.atan2(p[2], p[0]);
-    const swirl = 0.11 * Math.sin(angle * 2.0 + p[1] * 2.6) + 0.05 * Math.cos(p[0] * 4.5 - p[2] * 4.5);
-    return clamp(0.06 + 0.78 * (1.0 - hNorm) + swirl, 0.02, 0.96);
+    const swirl = 0.11 * Math.sin(angle * 2.0 + p[1] * 2.4) + 0.05 * Math.cos(p[0] * 4.5 - p[2] * 4.5);
+    return clamp(0.05 + 0.78 * (1.0 - hNorm) + swirl, 0.02, 0.96);
   };
 
-  // Main body + overhanging lid
   addBeveledBox(
     builder, samples, rng,
     0, boxCenterY, 0, bodyW, bodyH, bodyD,
@@ -336,30 +326,29 @@ export function buildGiftBox() {
     COLORS.BOX_LID_LIGHT, COLORS.BOX_LID_DARK, MAT.BOX, 1.0, dissolveFn
   );
 
-  // Satin cross ribbons on body and lid
-  addBoxRibbonBand(builder, samples, rng, 0, boxCenterY, 0, bodyW, bodyH, bodyD, 0.34, 'x', 0.0, dissolveFn);
-  addBoxRibbonBand(builder, samples, rng, 0, boxCenterY, 0, bodyW, bodyH, bodyD, 0.34, 'z', 0.0, dissolveFn);
-  addBoxRibbonBand(builder, samples, rng, 0, lidCenterY, 0, lidW, lidH, lidD, 0.36, 'x', 1.0, dissolveFn);
-  addBoxRibbonBand(builder, samples, rng, 0, lidCenterY, 0, lidW, lidH, lidD, 0.36, 'z', 1.0, dissolveFn);
+  addBoxRibbonBand(builder, samples, rng, 0, boxCenterY, 0, bodyW, bodyH, bodyD, 0.38, 'x', 0.0, dissolveFn);
+  addBoxRibbonBand(builder, samples, rng, 0, boxCenterY, 0, bodyW, bodyH, bodyD, 0.38, 'z', 0.0, dissolveFn);
+  addBoxRibbonBand(builder, samples, rng, 0, lidCenterY, 0, lidW, lidH, lidD, 0.40, 'x', 1.0, dissolveFn);
+  addBoxRibbonBand(builder, samples, rng, 0, lidCenterY, 0, lidW, lidH, lidD, 0.40, 'z', 1.0, dissolveFn);
 
-  // Sculpted 3D Bow Loops on top of lid (4 elegant curved loops + 2 cascading tails + knot)
-  const loopAngles = [0.22, Math.PI - 0.22, Math.PI + 0.22, TAU - 0.22];
-  for (let li = 0; li < loopAngles.length; li++) {
-    const ang = loopAngles[li];
+  // Lofty, sculpted 4-loop luxury bow on top of the lid
+  const loopSpecs = [
+    { ang: 0.25, reach: 1.32, height: 1.14, width: 0.28 },
+    { ang: Math.PI - 0.25, reach: 1.32, height: 1.14, width: 0.28 },
+    { ang: Math.PI + 0.30, reach: 1.08, height: 0.92, width: 0.24 },
+    { ang: TAU - 0.30, reach: 1.08, height: 0.92, width: 0.24 },
+  ];
+  for (const { ang, reach, height, width } of loopSpecs) {
     const ca = Math.cos(ang);
     const sa = Math.sin(ang);
-    const isOuter = li < 2;
-    const reach = isOuter ? 1.08 : 0.86;
-    const height = isOuter ? 0.86 : 0.72;
-    const width = isOuter ? 0.24 : 0.20;
     const localCurve = bezier(
       [
         [0, 0, 0],
-        [reach * 0.55, height * 1.05, 0.14],
-        [reach * 1.18, height * 0.20, -0.14],
-        [0, 0.05, 0],
+        [reach * 0.52, height * 1.12, 0.16],
+        [reach * 1.24, height * 0.22, -0.16],
+        [0, 0.06, 0],
       ],
-      34
+      40
     );
     const worldCurve = localCurve.map(([lx, ly, lz]) => [
       lx * ca - lz * sa,
@@ -367,8 +356,8 @@ export function buildGiftBox() {
       lx * sa + lz * ca,
     ]);
     const tangents = gradient1D(worldCurve).map(norm3);
-    const acrossAxis = [-sa, 0.22, ca];
-    const nv = 9;
+    const acrossAxis = [-sa, 0.24, ca];
+    const nv = 10;
     const grid = [];
     const cols = [];
     for (let i = 0; i < worldCurve.length; i++) {
@@ -388,7 +377,7 @@ export function buildGiftBox() {
     const nrms = computeGridNormals(grid, worldCurve.length, nv, false);
     builder.addGrid(grid, nrms, cols, worldCurve.length, nv, MAT.BOX_RIBBON, dissolveFn, false, 1.0);
 
-    for (let k = 0; k < 220; k++) {
+    for (let k = 0; k < 250; k++) {
       const idx = Math.floor(rng.next() * grid.length);
       samples.push({
         pos: grid[idx],
@@ -399,24 +388,23 @@ export function buildGiftBox() {
     }
   }
 
-  // Two ribbon tails draped across the front of the lid
   for (const sign of [-1, 1]) {
     const tail = bezier(
       [
-        [0, bowBaseY + 0.04, 0.06],
-        [sign * 0.42, bowBaseY + 0.12, 0.55],
-        [sign * 0.68, bowBaseY - 0.12, 1.12],
-        [sign * 0.86, bowBaseY - 0.46, 1.38],
+        [0, bowBaseY + 0.05, 0.08],
+        [sign * 0.48, bowBaseY + 0.14, 0.64],
+        [sign * 0.78, bowBaseY - 0.12, 1.24],
+        [sign * 0.96, bowBaseY - 0.52, 1.50],
       ],
-      24
+      28
     );
     const tangents = gradient1D(tail).map(norm3);
-    const nv = 7;
+    const nv = 8;
     const grid = [];
     const cols = [];
     for (let i = 0; i < tail.length; i++) {
       const t = i / (tail.length - 1);
-      const w = 0.16 * (0.45 + 0.55 * smoothstep(0.0, 0.25, t));
+      const w = 0.18 * (0.45 + 0.55 * smoothstep(0.0, 0.25, t));
       const across = norm3(cross3(tangents[i], [0, 0.35, 0.94]));
       for (let j = 0; j < nv; j++) {
         const v = (j / (nv - 1)) * 2 - 1;
@@ -429,7 +417,7 @@ export function buildGiftBox() {
     const nrms = computeGridNormals(grid, tail.length, nv, false);
     builder.addGrid(grid, nrms, cols, tail.length, nv, MAT.BOX_RIBBON, dissolveFn, false, 1.0);
 
-    for (let k = 0; k < 120; k++) {
+    for (let k = 0; k < 130; k++) {
       const idx = Math.floor(rng.next() * grid.length);
       samples.push({
         pos: grid[idx],
@@ -440,10 +428,9 @@ export function buildGiftBox() {
     }
   }
 
-  // Center satin knot on top of bow
   builder.addSphere(
-    [0, bowBaseY + 0.12, 0],
-    [0.22, 0.19, 0.22],
+    [0, bowBaseY + 0.14, 0],
+    [0.25, 0.22, 0.25],
     COLORS.RIBBON_LIGHT,
     MAT.BOX_RIBBON,
     dissolveFn,
@@ -497,10 +484,18 @@ export function arrangeBouquet() {
     }
     if (okRose) roses.push(v);
   }
+
+  // Sort roses into a pleasing spiral from inner crown outward so they appear one by one smoothly
+  roses.sort((a, b) => {
+    const scoreA = (1 - a[1]) * 1.4 + ((Math.atan2(a[0], a[2]) + Math.PI) / TAU) * 0.45;
+    const scoreB = (1 - b[1]) * 1.4 + ((Math.atan2(b[0], b[2]) + Math.PI) / TAU) * 0.45;
+    return scoreA - scoreB;
+  });
+
   return { lilies, roses };
 }
 
-// ─── 3. Wrapping Paper (exact port of build_paper()) ─────────────────────────
+// ─── 3. Wrapping Paper (arrive: 0.03 .. 0.26) ────────────────────────────────
 
 function buildPaper(builder, samples, rng) {
   const stops = [0.0, 0.10, 0.16, 0.50, 0.78, 1.0, 1.2];
@@ -511,8 +506,8 @@ function buildPaper(builder, samples, rng) {
     [6, 0.75, 0.09],
   ];
 
-  const ns = 54;
-  const na = 144;
+  const ns = 60;
+  const na = 160;
 
   for (let layer = 0; layer < layers.length; layer++) {
     const [corners, turn, gap] = layers[layer];
@@ -552,27 +547,25 @@ function buildPaper(builder, samples, rng) {
       }
     }
     const nrms = computeGridNormals(grid, ns, na, true);
-    builder.addGrid(grid, nrms, cols, ns, na, MAT.PAPER, (p) => computeArrive(p[1], MAT.PAPER), true);
+    builder.addGrid(grid, nrms, cols, ns, na, MAT.PAPER, (p) => computeWrapArrive(p[1]), true);
 
-    // Sample bouquet weave particles from paper
-    for (let k = 0; k < 2400; k++) {
+    for (let k = 0; k < 2600; k++) {
       const idx = Math.floor(rng.next() * grid.length);
       samples.push({
         pos: grid[idx],
         color: cols[idx],
-        arrive: computeArrive(grid[idx][1], MAT.PAPER),
+        arrive: computeWrapArrive(grid[idx][1]),
         weight: 1.0,
       });
     }
   }
 }
 
-// ─── 4. Ribbon & Bow (exact port of build_ribbon()) ──────────────────────────
+// ─── 4. Ribbon & Bow (arrive: 0.04 .. 0.15) ──────────────────────────────────
 
 function buildRibbon(builder, samples, rng) {
-  // Waist band
-  const nh = 12;
-  const na = 48;
+  const nh = 14;
+  const na = 56;
   const bandGrid = new Array(nh * na);
   const bandCols = new Array(nh * na);
   for (let hi = 0; hi < nh; hi++) {
@@ -588,7 +581,7 @@ function buildRibbon(builder, samples, rng) {
     }
   }
   const bandNrms = computeGridNormals(bandGrid, nh, na, true);
-  builder.addGrid(bandGrid, bandNrms, bandCols, nh, na, MAT.RIBBON, (p) => computeArrive(p[1], MAT.RIBBON), true);
+  builder.addGrid(bandGrid, bandNrms, bandCols, nh, na, MAT.RIBBON, (p) => computeWrapArrive(p[1]) + 0.02, true);
 
   const front = [0.0, -4.20, 0.52];
   for (const sign of [-1, 1]) {
@@ -599,7 +592,7 @@ function buildRibbon(builder, samples, rng) {
         [sign * 1.45, -0.25, 0.20],
         [0, 0, 0.10],
       ],
-      42
+      48
     );
     const tail = bezier(
       [
@@ -608,7 +601,7 @@ function buildRibbon(builder, samples, rng) {
         [sign * 0.28, -0.75, 0.20],
         [sign * 0.62, -1.22, 0.30],
       ],
-      30
+      34
     );
 
     const items = [
@@ -617,7 +610,7 @@ function buildRibbon(builder, samples, rng) {
     ];
     for (const { path, width, isLoop } of items) {
       const n = path.length;
-      const nv = 9;
+      const nv = 10;
       const tangents = gradient1D(path).map(norm3);
       const grid = [];
       const cols = [];
@@ -640,38 +633,125 @@ function buildRibbon(builder, samples, rng) {
         }
       }
       const nrms = computeGridNormals(grid, n, nv, false);
-      builder.addGrid(grid, nrms, cols, n, nv, MAT.RIBBON, (p) => computeArrive(p[1], MAT.RIBBON), false);
+      builder.addGrid(grid, nrms, cols, n, nv, MAT.RIBBON, (p) => computeWrapArrive(p[1]) + 0.03, false);
 
-      for (let k = 0; k < 260; k++) {
+      for (let k = 0; k < 280; k++) {
         const idx = Math.floor(rng.next() * grid.length);
         samples.push({
           pos: grid[idx],
           color: cols[idx],
-          arrive: computeArrive(grid[idx][1], MAT.RIBBON),
+          arrive: computeWrapArrive(grid[idx][1]) + 0.03,
           weight: 1.0,
         });
       }
     }
   }
 
-  // Knot ball
   builder.addSphere(
     [front[0], front[1], front[2] + 0.08],
     [0.13, 0.15, 0.11],
     COLORS.RIBBON_LIGHT,
     MAT.RIBBON,
-    (p) => computeArrive(p[1], MAT.RIBBON),
+    (p) => computeWrapArrive(p[1]) + 0.04,
     10,
     16
   );
 }
 
-// ─── 5. Leaves & Foliage Dome (exact port of build_leaves()) ─────────────────
+// ─── 5. Individual Growing Flower Stems (arrive: 0.30 .. 0.68) ───────────────
+
+function buildStems(builder, rng, roseDirs, lilyDirs, samples) {
+  const waist = [0.0, -3.55, 0.0];
+
+  // Rose stems emerge sequentially right ahead of each rose
+  for (let i = 0; i < roseDirs.length; i++) {
+    const dir = roseDirs[i];
+    const tip = add3(DOME_CENTER, scale3(dir, 1.55));
+    const mid1 = [dir[0] * 0.42, -2.15, dir[2] * 0.42];
+    const mid2 = add3(DOME_CENTER, scale3(dir, 0.95));
+    const path = bezier([waist, mid1, mid2, tip], 16);
+    const tube = buildTubeGrid(path, [0.032, 0.028, 0.024], 14, 7);
+    const stemCols = new Array(tube.grid.length);
+    for (let r = 0; r < tube.rows; r++) {
+      const t = r / (tube.rows - 1);
+      const col = mix3(COLORS.LEAF_DARK, COLORS.LEAF_LIGHT, 0.30 + 0.42 * t);
+      for (let c = 0; c < tube.cols; c++) {
+        stemCols[r * tube.cols + c] = col;
+      }
+    }
+    const stemStart = 0.31 + (i / Math.max(roseDirs.length - 1, 1)) * 0.17;
+    builder.addGrid(
+      tube.grid,
+      tube.nrms,
+      stemCols,
+      tube.rows,
+      tube.cols,
+      MAT.LEAF,
+      (_, r) => stemStart + (r / (tube.rows - 1)) * 0.065,
+      true
+    );
+
+    for (let m = 0; m < 18; m++) {
+      const r = Math.floor(rng.next() * tube.rows);
+      const c = Math.floor(rng.next() * tube.cols);
+      const idx = r * tube.cols + c;
+      samples.push({
+        pos: tube.grid[idx],
+        color: stemCols[idx],
+        arrive: stemStart + (r / (tube.rows - 1)) * 0.065,
+        weight: 1.0,
+      });
+    }
+  }
+
+  // Lily stems: taller sturdy curved stalks emerging sequentially right before each lily blooms
+  for (let i = 0; i < lilyDirs.length; i++) {
+    const dir = lilyDirs[i];
+    const tip = add3(DOME_CENTER, scale3(dir, 1.80));
+    const mid1 = [dir[0] * 0.35, -2.05, dir[2] * 0.35];
+    const mid2 = add3(DOME_CENTER, scale3(dir, 1.15));
+    const path = bezier([waist, mid1, mid2, tip], 18);
+    const tube = buildTubeGrid(path, [0.042, 0.036, 0.030], 16, 8);
+    const stemCols = new Array(tube.grid.length);
+    for (let r = 0; r < tube.rows; r++) {
+      const t = r / (tube.rows - 1);
+      const col = mix3(COLORS.LEAF_DARK, COLORS.LEAF_LIGHT, 0.38 + 0.48 * t);
+      for (let c = 0; c < tube.cols; c++) {
+        stemCols[r * tube.cols + c] = col;
+      }
+    }
+    // Each lily stem grows up just before its corresponding lily arrives!
+    const stemStart = 0.56 + (i / Math.max(lilyDirs.length - 1, 1)) * 0.24;
+    builder.addGrid(
+      tube.grid,
+      tube.nrms,
+      stemCols,
+      tube.rows,
+      tube.cols,
+      MAT.LEAF,
+      (_, r) => stemStart + (r / (tube.rows - 1)) * 0.075,
+      true
+    );
+
+    for (let m = 0; m < 45; m++) {
+      const r = Math.floor(rng.next() * tube.rows);
+      const c = Math.floor(rng.next() * tube.cols);
+      const idx = r * tube.cols + c;
+      samples.push({
+        pos: tube.grid[idx],
+        color: stemCols[idx],
+        arrive: stemStart + (r / (tube.rows - 1)) * 0.075,
+        weight: 1.3,
+      });
+    }
+  }
+}
+
+// ─── 6. Leaves & Foliage Dome (arrive: 0.34 .. 0.54) ─────────────────────────
 
 function buildLeaves(builder, rng, lilyDirs, samples) {
-  // Foliage dome (radius 1.56, y > -0.37)
-  const latSteps = 34;
-  const lonSteps = 64;
+  const latSteps = 36;
+  const lonSteps = 72;
   const maxPolar = Math.acos(-0.37);
   const domeGrid = [];
   const domeNrms = [];
@@ -693,20 +773,22 @@ function buildLeaves(builder, rng, lilyDirs, samples) {
       domeCols.push(col);
     }
   }
-  builder.addGrid(domeGrid, domeNrms, domeCols, latSteps + 1, lonSteps, MAT.LEAF, (p) => computeArrive(p[1], MAT.LEAF), true);
+  const domeArrive = (p) => 0.34 + 0.13 * clamp((p[1] + 1.15) / 2.25, 0, 1);
+  builder.addGrid(domeGrid, domeNrms, domeCols, latSteps + 1, lonSteps, MAT.LEAF, domeArrive, true);
 
-  for (let k = 0; k < 1200; k++) {
+  for (let k = 0; k < 1000; k++) {
     const idx = Math.floor(rng.next() * domeGrid.length);
     samples.push({
       pos: domeGrid[idx],
       color: domeCols[idx],
-      arrive: computeArrive(domeGrid[idx][1], MAT.LEAF),
+      arrive: domeArrive(domeGrid[idx]),
       weight: 1.0,
     });
   }
 
-  // 26 protruding arched leaves
+  // 26 protruding arched leaves unfurling one by one around the collar
   const skipCos = Math.cos(0.36);
+  let placed = 0;
   for (let k = 0; k < LEAF_COUNT; k++) {
     const azimuth = (TAU * (k + rng.uniform(-0.3, 0.3))) / LEAF_COUNT;
     const axis = direction((rng.uniform(58, 86) * Math.PI) / 180, azimuth);
@@ -724,8 +806,8 @@ function buildLeaves(builder, rng, lilyDirs, samples) {
     const back = cross3(side, axis);
     const length = rng.uniform(0.95, 1.25);
     const width = rng.uniform(0.13, 0.19);
-    const ns = 14;
-    const nv = 7;
+    const ns = 16;
+    const nv = 8;
     const tintShift = rng.uniform(-0.1, 0.1);
     const grid = [];
     const cols = [];
@@ -746,29 +828,45 @@ function buildLeaves(builder, rng, lilyDirs, samples) {
         cols.push(mix3(COLORS.LEAF_DARK, COLORS.LEAF_LIGHT, tone));
       }
     }
+    const leafStart = 0.37 + (placed / 20) * 0.13;
+    placed++;
     const nrms = computeGridNormals(grid, ns, nv, false);
-    builder.addGrid(grid, nrms, cols, ns, nv, MAT.LEAF, (p) => computeArrive(p[1], MAT.LEAF), false);
+    builder.addGrid(
+      grid,
+      nrms,
+      cols,
+      ns,
+      nv,
+      MAT.LEAF,
+      (_, si) => leafStart + (si / (ns - 1)) * 0.045,
+      false
+    );
 
     for (let m = 0; m < 45; m++) {
-      const idx = Math.floor(rng.next() * grid.length);
+      const si = Math.floor(rng.next() * ns);
+      const vi = Math.floor(rng.next() * nv);
+      const idx = si * nv + vi;
       samples.push({
         pos: grid[idx],
         color: cols[idx],
-        arrive: computeArrive(grid[idx][1], MAT.LEAF),
+        arrive: leafStart + (si / (ns - 1)) * 0.045,
         weight: 1.0,
       });
     }
   }
 }
 
-// ─── 6. Spiral Roses (exact port of build_rose()) ────────────────────────────
+// ─── 7. Spiral Roses — Sequential One-by-One (arrive: 0.46 .. 0.70) ──────────
 
 function buildRoses(builder, rng, roseDirs, lilyDirs, samples) {
   const petals = 17;
   const covLo = Math.cos(0.50);
   const covHi = Math.cos(0.18);
+  const totalRoses = Math.max(roseDirs.length - 1, 1);
 
-  for (const axis of roseDirs) {
+  for (let rIdx = 0; rIdx < roseDirs.length; rIdx++) {
+    const axis = roseDirs[rIdx];
+    const roseStart = 0.46 + (rIdx / totalRoses) * 0.21;
     const cream = rng.next() < ROSE_CREAM_RATIO;
     const light = cream ? COLORS.ROSE_CREAM : COLORS.ROSE_PINK;
     const dark = cream ? COLORS.ROSE_CREAM_DARK : COLORS.ROSE_PINK_DARK;
@@ -780,8 +878,8 @@ function buildRoses(builder, rng, roseDirs, lilyDirs, samples) {
       const q = k / (petals - 1);
       const reach = ROSE_SIZE * (0.95 + 0.22 * q);
       const span = 1.35 - 0.50 * q;
-      const ns = 8;
-      const nu = 9;
+      const ns = 10;
+      const nu = 11;
       const lean = ((3 + 62 * Math.pow(q, 1.15)) * Math.PI) / 180;
       const sinLean = Math.sin(lean);
       const cosLean = Math.cos(lean);
@@ -805,7 +903,6 @@ function buildRoses(builder, rng, roseDirs, lilyDirs, samples) {
           const local = [radius * Math.cos(angle), height, radius * Math.sin(angle)];
           const pos = add3(origin, applyFrame(local, frame));
 
-          // Lily shadow occlusion + outer rim darkening
           const dirFromDome = norm3([
             pos[0] - DOME_CENTER[0],
             pos[1] - DOME_CENTER[1],
@@ -824,18 +921,27 @@ function buildRoses(builder, rng, roseDirs, lilyDirs, samples) {
           cols.push(col);
         }
       }
+      const petalArrive = roseStart + q * 0.030;
       const nrms = computeGridNormals(grid, ns, nu, false);
-      builder.addGrid(grid, nrms, cols, ns, nu, MAT.ROSE, (p) => computeArrive(p[1], MAT.ROSE), false);
+      builder.addGrid(
+        grid,
+        nrms,
+        cols,
+        ns,
+        nu,
+        MAT.ROSE,
+        (_, si) => petalArrive + (si / (ns - 1)) * 0.012,
+        false
+      );
 
-      // Sample weave particles
       if (k % 2 === 0) {
-        for (let m = 0; m < 10; m++) {
+        for (let m = 0; m < 12; m++) {
           const idx = Math.floor(rng.next() * grid.length);
           samples.push({
             pos: grid[idx],
             color: cols[idx],
-            arrive: computeArrive(grid[idx][1], MAT.ROSE),
-            weight: 1.0,
+            arrive: petalArrive,
+            weight: 1.1,
           });
         }
       }
@@ -843,7 +949,7 @@ function buildRoses(builder, rng, roseDirs, lilyDirs, samples) {
   }
 }
 
-// ─── 7. Animated Blooming Lilies + Freckles + Dew Drops + Stamens ────────────
+// ─── 8. Animated Blooming Lilies — Sequential One-by-One (arrive: 0.64..0.95) ─
 
 function lilySurface(s, v, width, wavePhase) {
   const shape = Math.pow(Math.max(Math.sin(Math.PI * Math.pow(0.07 + 0.93 * s, 0.95)), 0), 0.80);
@@ -885,15 +991,17 @@ export function buildLilies(lilyDirs) {
   const origins = [];
   const sizes = new Float32Array(count);
   const offsets = new Float32Array(count);
+  const lilyStarts = new Float32Array(count);
 
   for (let i = 0; i < count; i++) {
     frames.push(flowerFrame(lilyDirs[i], rng.uniform(0, TAU)));
     origins.push(add3(DOME_CENTER, scale3(lilyDirs[i], 1.80)));
     sizes[i] = rng.uniform(0.95, 1.06);
     offsets[i] = rng.uniform(0, TAU);
+    // Each lily appears sequentially right as its stem finishes rising!
+    lilyStarts[i] = 0.63 + (i / Math.max(count - 1, 1)) * 0.25;
   }
 
-  // Petal texture atlas: 8 cols x 7 rows of 128x72 RGBA8 tiles (54 petals)
   const tileW = 128;
   const tileH = 72;
   const atlasCols = 8;
@@ -902,28 +1010,25 @@ export function buildLilies(lilyDirs) {
   const atlasH = tileH * atlasRows;
   const petalAtlasData = new Uint8Array(atlasW * atlasH * 4);
 
-  // Petal mesh attributes
-  const pMeta = []; // [lilyIdx, rowIdx, s, phi]
-  const pShape = []; // [across, lift, tiltV, tiltS]
-  const pUv = []; // [atlasU, atlasV, arrive, materialId]
+  const pMeta = [];
+  const pShape = [];
+  const pUv = [];
   const pIdx = [];
   let pVerts = 0;
 
-  // Dewdrop mesh attributes (same shader pipeline, flagged by materialId = DEW)
   const dMeta = [];
   const dShape = [];
-  const dColArr = []; // [r, g, b, arrive]
+  const dColArr = [];
   const dIdx = [];
   let dVerts = 0;
 
-  // Lily weave particle samples (will be placed dynamically at bloom state or static approx)
   const lilySamples = [];
 
-  const ns = 36;
-  const nv = 18;
+  const ns = 44;
+  const nv = 22;
 
   for (let lily = 0; lily < count; lily++) {
-    const arriveLily = computeArrive(origins[lily][1], MAT.LILY);
+    const arriveLily = lilyStarts[lily];
     for (let k = 0; k < 6; k++) {
       const kind = k % 2;
       const width = kind ? SEPAL_WIDTH : PETAL_WIDTH;
@@ -931,7 +1036,6 @@ export function buildLilies(lilyDirs) {
       const phi = (TAU * k) / 6;
       const rowIdx = lily * 2 + kind;
 
-      // Freckles for this petal
       const freckleCount = kind ? 30 : 46;
       const fs = new Float32Array(freckleCount);
       const fv = new Float32Array(freckleCount);
@@ -942,7 +1046,6 @@ export function buildLilies(lilyDirs) {
         fSize[f] = rng.uniform(0.010, 0.018);
       }
 
-      // Bake crisp petal tile (color + freckles + bump peak in alpha)
       const tileIdx = lily * 6 + k;
       const tx = (tileIdx % atlasCols) * tileW;
       const ty = Math.floor(tileIdx / atlasCols) * tileH;
@@ -975,7 +1078,6 @@ export function buildLilies(lilyDirs) {
         }
       }
 
-      // Build petal mesh grid
       const base = pVerts;
       for (let si = 0; si < ns; si++) {
         const s = si / (ns - 1);
@@ -983,7 +1085,6 @@ export function buildLilies(lilyDirs) {
           const v = (vi / (nv - 1)) * 2 - 1;
           const surf = lilySurface(s, v, width, wavePhase);
 
-          // Sample freckle bump at vertex for micro relief
           let peak = 0;
           let bestDv = 0;
           let bestDs = 0;
@@ -1010,7 +1111,7 @@ export function buildLilies(lilyDirs) {
 
           pMeta.push(lily, rowIdx, s, phi);
           pShape.push(v * surf.shape * width, lift, tiltV, tiltS);
-          pUv.push(uAtlas, vAtlas, arriveLily + s * 0.035, MAT.LILY);
+          pUv.push(uAtlas, vAtlas, arriveLily + s * 0.055, MAT.LILY);
         }
       }
       for (let si = 0; si < ns - 1; si++) {
@@ -1024,7 +1125,6 @@ export function buildLilies(lilyDirs) {
       }
       pVerts += ns * nv;
 
-      // Sample weave particles across petal (2x weight for lilies!)
       for (let m = 0; m < 130; m++) {
         const s = rng.next();
         const v = rng.uniform(-1, 1);
@@ -1038,11 +1138,10 @@ export function buildLilies(lilyDirs) {
           across: v * surf.shape * width,
           lift: surf.lift,
           color: col,
-          arrive: arriveLily + s * 0.035,
+          arrive: arriveLily + s * 0.055,
         });
       }
 
-      // 4 Dew Drops per petal (smooth hemisphere domes riding on petal surface)
       const rings = 4;
       const segs = 12;
       for (let di = 0; di < DEW_PER_PETAL; di++) {
@@ -1053,11 +1152,10 @@ export function buildLilies(lilyDirs) {
         const petalCol = lilyPetalColor(atS, atV);
         const baseD = dVerts;
 
-        // Center apex vertex + concentric rings
         const apexCol = mix3(petalCol, COLORS.DEW_GLOSS, 0.35);
         dMeta.push(lily, rowIdx, atS, phi);
         dShape.push(atV * surf.shape * width, surf.lift + 0.009 + 0.78 * radius, 0, 0);
-        dColArr.push(apexCol[0], apexCol[1], apexCol[2], arriveLily + atS * 0.035);
+        dColArr.push(apexCol[0], apexCol[1], apexCol[2], arriveLily + atS * 0.055 + 0.01);
         dVerts++;
 
         for (let ri = 1; ri <= rings; ri++) {
@@ -1074,16 +1172,14 @@ export function buildLilies(lilyDirs) {
             const cDrop = scale3(mix3(petalCol, COLORS.DEW_GLOSS, gloss), 0.74 + 0.26 * dome);
             dMeta.push(lily, rowIdx, sDrop, phi);
             dShape.push(across, lift, 1.15 * b, 1.15 * a);
-            dColArr.push(cDrop[0], cDrop[1], cDrop[2], arriveLily + sDrop * 0.035);
+            dColArr.push(cDrop[0], cDrop[1], cDrop[2], arriveLily + sDrop * 0.055 + 0.01);
             dVerts++;
           }
         }
-        // Connect apex to ring 1
         for (let ci = 0; ci < segs; ci++) {
           const cNext = (ci + 1) % segs;
           dIdx.push(baseD, baseD + 1 + ci, baseD + 1 + cNext);
         }
-        // Connect rings
         for (let ri = 1; ri < rings; ri++) {
           const rStart = baseD + 1 + (ri - 1) * segs;
           const rNext = baseD + 1 + ri * segs;
@@ -1099,7 +1195,7 @@ export function buildLilies(lilyDirs) {
     }
   }
 
-  // Build shared Stamen + Pistil local geometry replicated across all 9 lilies
+  // Stamens & Pistils
   const stBuilder = new MeshBuilder();
   const up = [0, 1, 0];
   for (let k = 0; k < 7; k++) {
@@ -1148,18 +1244,18 @@ export function buildLilies(lilyDirs) {
   const stPos = new Float32Array(sVertCount * count * 3);
   const stNrm = new Float32Array(sVertCount * count * 3);
   const stCol = new Float32Array(sVertCount * count * 3);
-  const stMeta = new Float32Array(sVertCount * count * 4); // [lilyIdx, arrive, matId, 0]
+  const stMeta = new Float32Array(sVertCount * count * 4);
   const stIdx = new Uint32Array(sIdxCount * count);
 
   for (let lily = 0; lily < count; lily++) {
-    const arriveLily = computeArrive(origins[lily][1], MAT.STAMEN);
+    const arriveLily = lilyStarts[lily];
     stPos.set(singleStamen.positions, lily * sVertCount * 3);
     stNrm.set(singleStamen.normals, lily * sVertCount * 3);
     stCol.set(singleStamen.colors, lily * sVertCount * 3);
     for (let v = 0; v < sVertCount; v++) {
       const off = (lily * sVertCount + v) * 4;
       stMeta[off] = lily;
-      stMeta[off + 1] = arriveLily + 0.02;
+      stMeta[off + 1] = arriveLily + 0.015;
       stMeta[off + 2] = MAT.STAMEN;
       stMeta[off + 3] = 0;
     }
@@ -1175,6 +1271,7 @@ export function buildLilies(lilyDirs) {
     origins,
     sizes,
     offsets,
+    lilyStarts,
     petalAtlas: { data: petalAtlasData, width: atlasW, height: atlasH },
     petalMesh: {
       meta: new Float32Array(pMeta),
@@ -1199,9 +1296,8 @@ export function buildLilies(lilyDirs) {
   };
 }
 
-// Compute lily petal curves into a Float32Array RGBA32F texture:
-// width = LILY_CURVE_STEPS + 1, height = count * 2 (row = lily * 2 + kind)
-// texel = (sinTheta, cosTheta, r, h)
+// ─── Lily Curve LUT ──────────────────────────────────────────────────────────
+
 const KNOTS = [0, 0.2, 0.4, 0.6, 0.8, 1.0];
 const CLOSED_DEG = [24, 14, 4, -4, -10, -15];
 const OPENED_PETAL_DEG = [22, 38, 56, 76, 108, 158];
@@ -1246,7 +1342,7 @@ export function fillLilyCurves(bloomArray, outData) {
   }
 }
 
-// ─── 8. Blue Morpho Butterfly (exact port of Butterfly) ──────────────────────
+// ─── 9. Blue Morpho Butterfly ────────────────────────────────────────────────
 
 export function butterflyPath(seconds) {
   const phase = (TAU * seconds) / LOOP_SECONDS;
@@ -1285,12 +1381,11 @@ export function buildButterfly() {
   const pos = [];
   const nrm = [];
   const col = [];
-  const wingFlag = []; // +1 right wing, -1 left wing, 0 body
+  const wingFlag = [];
   const idx = [];
   let verts = 0;
 
-  // Build smooth polar radial wing grid for right (+1) and left (-1)
-  const nAng = 110;
+  const nAng = 124;
   const qStops = [0.0, 0.08, 0.18, 0.30, 0.45, 0.60, 0.72, 0.80, 0.85, 0.89, 0.92, 0.96, 1.0];
   const nQ = qStops.length;
 
@@ -1333,7 +1428,6 @@ export function buildButterfly() {
     verts += nAng * nQ;
   }
 
-  // Body + 2 curved antennae
   const addBodyTube = (pts, rads, segs, sides) => {
     const scaled = pts.map((p) => scale3(p, half));
     const tube = buildTubeGrid(scaled, rads, segs, sides);
@@ -1381,7 +1475,7 @@ export function buildButterfly() {
   };
 }
 
-// ─── 9. Build Full Scene Geometry & GPU Particle Streams ─────────────────────
+// ─── 10. Build All Geometry & Synchronized GPU Particle Streams ──────────────
 
 export function buildAllSceneData() {
   const { lilies: lilyDirs, roses: roseDirs } = arrangeBouquet();
@@ -1392,6 +1486,7 @@ export function buildAllSceneData() {
 
   buildPaper(staticBuilder, staticSamples, rng);
   buildRibbon(staticBuilder, staticSamples, rng);
+  buildStems(staticBuilder, rng, roseDirs, lilyDirs, staticSamples);
   buildLeaves(staticBuilder, rng, lilyDirs, staticSamples);
   buildRoses(staticBuilder, rng, roseDirs, lilyDirs, staticSamples);
 
@@ -1400,8 +1495,8 @@ export function buildAllSceneData() {
   const butterfly = buildButterfly();
   const giftBox = buildGiftBox();
 
-  // Compute approximate world target positions for lily weave particles (semi-bloomed pose)
-  const tempBloom = new Float32Array(lilies.count).fill(0.25);
+  // Compute lily weave target points at semi-bud pose
+  const tempBloom = new Float32Array(lilies.count).fill(0.15);
   const tempCurves = new Float32Array((LILY_CURVE_STEPS + 1) * lilies.count * 2 * 4);
   fillLilyCurves(tempBloom, tempCurves);
   const stride = LILY_CURVE_STEPS + 1;
@@ -1415,7 +1510,7 @@ export function buildAllSceneData() {
     const h = tempCurves[off + 3];
     const radial = r - ls.lift * ct;
     const height = h + ls.lift * st;
-    const across = ls.across * (0.55 + 0.45 * 0.25);
+    const across = ls.across * (0.55 + 0.45 * 0.15);
     const cPhi = Math.cos(ls.phi);
     const sPhi = Math.sin(ls.phi);
     const local = scale3(
@@ -1426,55 +1521,63 @@ export function buildAllSceneData() {
     return { pos: world, color: ls.color, arrive: ls.arrive, weight: 2.0 };
   });
 
-  // Combine all bouquet weave particles (~15,000 crisp luminous particles)
+  // Synchronized weave particles launching along butterfly's ascent & orbital flight!
   const pRng = new SeededRNG(5);
   const allWeave = staticSamples.concat(lilyWeaveTargets);
   const weaveCount = allWeave.length;
   const weaveStartWorld = new Float32Array(weaveCount * 3);
   const weaveTargetWorld = new Float32Array(weaveCount * 3);
   const weaveColor = new Float32Array(weaveCount * 3);
-  const weaveDrift = new Float32Array(weaveCount * 3); // [dx, dy, dz]
-  const weaveTiming = new Float32Array(weaveCount * 2); // [arrive, sizeRand]
+  const weaveDrift = new Float32Array(weaveCount * 3);
+  const weaveTiming = new Float32Array(weaveCount * 2);
 
   for (let i = 0; i < weaveCount; i++) {
     const item = allWeave[i];
-    const jitter = pRng.uniform(-0.03, 0.03);
-    const arrive = clamp(item.arrive + jitter, INTRO_FLIGHT + 0.01, 0.99);
-    const launchT = clamp(arrive - INTRO_FLIGHT, 0.0, 1.0);
-    const launchSec = (launchT - 1.0) * INTRO_SECONDS;
+    const jitter = pRng.uniform(-0.015, 0.015);
+    const arrive = clamp(item.arrive + jitter, 0.03, 0.985);
+
+    // Map arrive onto butterfly's ascent (-4..0s while wrapper forms) -> orbiting above (0..11s while flowers grow)
+    let launchSec;
+    if (arrive < 0.28) {
+      const frac = clamp((arrive - 0.08) / 0.20, 0, 1);
+      launchSec = (frac - 1.0) * INTRO_SECONDS;
+    } else {
+      const frac = clamp((arrive - 0.28) / 0.72, 0, 1);
+      launchSec = frac * LOOP_SECONDS * 0.9;
+    }
     const trailPos = butterflyPath(launchSec);
 
-    weaveStartWorld[i * 3] = trailPos[0] + pRng.normal(0, 0.20);
-    weaveStartWorld[i * 3 + 1] = trailPos[1] + pRng.normal(0, 0.20);
-    weaveStartWorld[i * 3 + 2] = trailPos[2] + pRng.normal(0, 0.20);
+    weaveStartWorld[i * 3] = trailPos[0] + pRng.normal(0, 0.22);
+    weaveStartWorld[i * 3 + 1] = trailPos[1] + pRng.normal(0, 0.22);
+    weaveStartWorld[i * 3 + 2] = trailPos[2] + pRng.normal(0, 0.22);
 
     weaveTargetWorld[i * 3] = item.pos[0];
     weaveTargetWorld[i * 3 + 1] = item.pos[1];
     weaveTargetWorld[i * 3 + 2] = item.pos[2];
 
-    // Boost tint brightness just like `tint * max(1.0, 185.0 / peak)` in Intro
     const peak = Math.max(item.color[0], item.color[1], item.color[2], 0.004);
     const boost = Math.max(1.0, (185 / 255) / peak);
     weaveColor[i * 3] = clamp(item.color[0] * boost, 0, 1);
     weaveColor[i * 3 + 1] = clamp(item.color[1] * boost, 0, 1);
     weaveColor[i * 3 + 2] = clamp(item.color[2] * boost, 0, 1);
 
-    weaveDrift[i * 3] = pRng.normal(0, 0.65);
-    weaveDrift[i * 3 + 1] = pRng.uniform(-0.85, -0.05);
-    weaveDrift[i * 3 + 2] = pRng.normal(0, 0.65);
+    weaveDrift[i * 3] = pRng.normal(0, 0.55);
+    weaveDrift[i * 3 + 1] = pRng.uniform(-0.65, -0.05);
+    weaveDrift[i * 3 + 2] = pRng.normal(0, 0.55);
 
     weaveTiming[i * 2] = arrive;
-    weaveTiming[i * 2 + 1] = pRng.uniform(0.75, 1.35);
+    weaveTiming[i * 2 + 1] = pRng.uniform(0.75, 1.30);
   }
 
-  // Gift box dissolve particles (peel off exact box surface -> swirl upward into bouquet!)
+  // Gift box dissolve particles flow straight toward the wrapping paper cone!
+  const paperSamples = staticSamples.filter((s) => s.arrive < 0.27);
   const dRng = new SeededRNG(77);
   const boxSamples = giftBox.samples;
   const dissolveCount = boxSamples.length;
   const disOrigin = new Float32Array(dissolveCount * 3);
   const disColor = new Float32Array(dissolveCount * 3);
-  const disParams = new Float32Array(dissolveCount * 4); // [dissolveAt, swirlAng, radialSpeed, liftSpeed]
-  const disTarget = new Float32Array(dissolveCount * 3); // flows toward lower bouquet/swirl
+  const disParams = new Float32Array(dissolveCount * 4);
+  const disTarget = new Float32Array(dissolveCount * 3);
   const disLid = new Float32Array(dissolveCount);
 
   for (let i = 0; i < dissolveCount; i++) {
@@ -1493,10 +1596,9 @@ export function buildAllSceneData() {
     disParams[i * 4] = clamp(s.dissolve + dRng.uniform(-0.04, 0.04), 0.01, 0.96);
     disParams[i * 4 + 1] = dRng.uniform(0, TAU);
     disParams[i * 4 + 2] = dRng.uniform(0.9, 2.8);
-    disParams[i * 4 + 3] = dRng.uniform(1.6, 4.4);
+    disParams[i * 4 + 3] = dRng.uniform(1.6, 4.2);
 
-    // Map each dissolved box particle smoothly toward a real bouquet point!
-    const dest = allWeave[Math.floor(dRng.next() * weaveCount)];
+    const dest = paperSamples[Math.floor(dRng.next() * paperSamples.length)];
     disTarget[i * 3] = dest.pos[0];
     disTarget[i * 3 + 1] = dest.pos[1];
     disTarget[i * 3 + 2] = dest.pos[2];
@@ -1504,14 +1606,14 @@ export function buildAllSceneData() {
 
   // Ambient stardust motes
   const aRng = new SeededRNG(101);
-  const ambientCount = 320;
+  const ambientCount = 340;
   const ambientPos = new Float32Array(ambientCount * 3);
-  const ambientSeed = new Float32Array(ambientCount * 3); // [phase, speed, colorMix]
+  const ambientSeed = new Float32Array(ambientCount * 3);
   for (let i = 0; i < ambientCount; i++) {
-    const rad = aRng.uniform(1.4, 4.8);
+    const rad = aRng.uniform(1.6, 5.2);
     const ang = aRng.uniform(0, TAU);
     ambientPos[i * 3] = Math.cos(ang) * rad;
-    ambientPos[i * 3 + 1] = aRng.uniform(-5.0, 3.2);
+    ambientPos[i * 3 + 1] = aRng.uniform(-5.2, 3.4);
     ambientPos[i * 3 + 2] = Math.sin(ang) * rad;
     ambientSeed[i * 3] = aRng.uniform(0, TAU);
     ambientSeed[i * 3 + 1] = aRng.uniform(0.4, 1.3);
