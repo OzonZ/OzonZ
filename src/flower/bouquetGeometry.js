@@ -36,7 +36,6 @@ import {
   lerp,
   mix3,
   norm3,
-  pathLength,
   resample,
   scale3,
   smoothstep,
