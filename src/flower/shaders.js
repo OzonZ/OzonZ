@@ -43,6 +43,8 @@ void materialParams(int matId, out float shine, out float ambient) {
   else if (matId == 8) { shine = 0.20; ambient = 0.62; }
   else if (matId == 9) { shine = 0.16; ambient = 0.52; }
   else if (matId == 10) { shine = 0.42; ambient = 0.60; }
+  else if (matId == 11) { shine = 0.14; ambient = 0.68; }
+  else if (matId == 12) { shine = 0.46; ambient = 0.50; }
   else { shine = 0.0; ambient = 0.50; }
 }
 

@@ -670,7 +670,7 @@ function buildStems(builder, rng, roseDirs, lilyDirs, samples) {
     const mid1 = [dir[0] * 0.42, -2.15, dir[2] * 0.42];
     const mid2 = add3(DOME_CENTER, scale3(dir, 0.95));
     const path = bezier([waist, mid1, mid2, tip], 16);
-    const tube = buildTubeGrid(path, [0.032, 0.028, 0.024], 14, 7);
+    const tube = buildTubeGrid(path, [0.044, 0.038, 0.032], 16, 8);
     const stemCols = new Array(tube.grid.length);
     for (let r = 0; r < tube.rows; r++) {
       const t = r / (tube.rows - 1);
@@ -711,7 +711,7 @@ function buildStems(builder, rng, roseDirs, lilyDirs, samples) {
     const mid1 = [dir[0] * 0.35, -2.05, dir[2] * 0.35];
     const mid2 = add3(DOME_CENTER, scale3(dir, 1.15));
     const path = bezier([waist, mid1, mid2, tip], 18);
-    const tube = buildTubeGrid(path, [0.042, 0.036, 0.030], 16, 8);
+    const tube = buildTubeGrid(path, [0.052, 0.044, 0.036], 18, 8);
     const stemCols = new Array(tube.grid.length);
     for (let r = 0; r < tube.rows; r++) {
       const t = r / (tube.rows - 1);
@@ -773,7 +773,12 @@ function buildLeaves(builder, rng, lilyDirs, samples) {
       domeCols.push(col);
     }
   }
-  const domeArrive = (p) => 0.34 + 0.13 * clamp((p[1] + 1.15) / 2.25, 0, 1);
+  // Reveal foliage dome organically from center outward right as roses begin blossoming (no hollow ring!)
+  const domeArrive = (p) => {
+    const rHoriz = Math.hypot(p[0] - DOME_CENTER[0], p[2] - DOME_CENTER[2]) / 1.56;
+    const swirl = 0.025 * Math.sin(Math.atan2(p[2], p[0]) * 3.0);
+    return clamp(0.44 + 0.12 * rHoriz + swirl, 0.43, 0.58);
+  };
   builder.addGrid(domeGrid, domeNrms, domeCols, latSteps + 1, lonSteps, MAT.LEAF, domeArrive, true);
 
   for (let k = 0; k < 1000; k++) {

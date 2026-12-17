@@ -82,6 +82,12 @@ export const COLORS = {
   BOX_DARK: c(166, 36, 92),
   BOX_LID_LIGHT: c(255, 156, 198),
   BOX_LID_DARK: c(188, 52, 108),
+  // Tucked letter envelope & crimson wax seal
+  LETTER_LIGHT: c(255, 245, 238),
+  LETTER_DARK: c(206, 174, 166),
+  LETTER_EDGE: c(242, 198, 206),
+  SEAL_LIGHT: c(238, 56, 122),
+  SEAL_DARK: c(138, 12, 54),
 };
 
 export const MAT = {
@@ -96,6 +102,8 @@ export const MAT = {
   DEW: 8,
   BOX: 9,
   BOX_RIBBON: 10,
+  LETTER: 11,
+  SEAL: 12,
 };
 
 export const TOKENS = [
@@ -110,6 +118,8 @@ export const TOKENS = [
   ['o', 'o', '@'],
   [':;', 'gift()', 'present{}'],
   ['=-', 'bow()', 'forgive[]'],
+  [':;', 'note()', 'letter{}'],
+  ['o', 'love', 'dear{}'],
 ];
 
 export const LILY_CURVE_STEPS = 64;

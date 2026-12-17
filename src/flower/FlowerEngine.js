@@ -471,9 +471,9 @@ export class FlowerEngine {
     this.cols = Math.max(24, Math.ceil(this.width / this.cellW));
     this.rows = Math.max(24, Math.ceil(this.height / this.cellH));
 
-    // Larger, grander bouquet framing filling ~88% of viewport height
-    const focalX = (this.width / 5.45) * CAMERA_DISTANCE;
-    const focalY = (this.height / 7.95) * CAMERA_DISTANCE;
+    // Larger, grander bouquet framing with clean headroom for butterfly crest & closing caption
+    const focalX = (this.width / 5.55) * CAMERA_DISTANCE;
+    const focalY = (this.height / 8.45) * CAMERA_DISTANCE;
     this.focal = Math.min(focalX, focalY);
 
     this._uploadGlyphAtlas();

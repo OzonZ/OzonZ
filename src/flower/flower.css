@@ -191,7 +191,7 @@ body::-webkit-scrollbar {
 .fl-caption {
   position: absolute;
   left: 50%;
-  top: clamp(1.6rem, 4.8vh, 2.8rem);
+  top: clamp(0.95rem, 2.5vh, 1.65rem);
   transform: translateX(-50%);
   text-align: center;
   pointer-events: none;
