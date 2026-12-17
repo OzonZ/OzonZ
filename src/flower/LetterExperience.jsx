@@ -3,16 +3,17 @@ import BrideSignaturePad from './BrideSignaturePad';
 import { clamp, smoothstep } from './math';
 
 export default function LetterExperience({
-  active,
   zoomReady,
   initialProgress = 0,
   paperTextRef,
+  signature,
+  onSignatureChange,
   onProgressChange,
   onClose,
 }) {
   const scrollerRef = useRef(null);
   const autoRafRef = useRef(null);
-  const [p, setP] = useState(initialProgress);
+  const [p, setP] = useState(() => clamp(initialProgress, 0, 1));
   const [autoReading, setAutoReading] = useState(false);
 
   const stopAutoRead = useCallback(() => {
@@ -23,15 +24,8 @@ export default function LetterExperience({
     setAutoReading(false);
   }, []);
 
-  // Initialize scroll position & keyboard focus when opening letter mode
+  // Initialize scroll position & keyboard focus cleanly on every fresh mount
   useEffect(() => {
-    if (!active) {
-      if (autoRafRef.current !== null) {
-        cancelAnimationFrame(autoRafRef.current);
-        autoRafRef.current = null;
-      }
-      return undefined;
-    }
     const scroller = scrollerRef.current;
     if (scroller) {
       const clamped = clamp(initialProgress, 0, 1);
@@ -48,8 +42,14 @@ export default function LetterExperience({
       }
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [active, initialProgress, onClose, onProgressChange, stopAutoRead]);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      if (autoRafRef.current !== null) {
+        cancelAnimationFrame(autoRafRef.current);
+        autoRafRef.current = null;
+      }
+    };
+  }, [initialProgress, onClose, onProgressChange, stopAutoRead]);
 
   const handleScroll = () => {
     const scroller = scrollerRef.current;
@@ -93,8 +93,6 @@ export default function LetterExperience({
     };
     autoRafRef.current = requestAnimationFrame(step);
   }, [onProgressChange, stopAutoRead]);
-
-  if (!active) return null;
 
   const enterOpacity = smoothstep(0.45, 0.95, zoomReady);
 
@@ -223,6 +221,8 @@ export default function LetterExperience({
                 visible={p >= 0.90 && enterOpacity > 0.7}
                 opacity={lineAlpha(0.91, 0.98)}
                 liftPx={lineLift(0.91, 0.98)}
+                signature={signature}
+                onSignatureChange={onSignatureChange}
               />
             </footer>
           </div>

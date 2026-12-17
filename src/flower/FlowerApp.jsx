@@ -28,6 +28,7 @@ export default function FlowerApp() {
   const [letterOpen, setLetterOpen] = useState(false);
   const [letterInitP, setLetterInitP] = useState(0);
   const [letterZoomReady, setLetterZoomReady] = useState(0);
+  const [brideSignature, setBrideSignature] = useState({ strokes: [], sealed: false });
   const [hud, setHud] = useState({
     scroll: 0,
     rotationDeg: 30,
@@ -51,6 +52,7 @@ export default function FlowerApp() {
       setLetterInitP(startP);
       setLetterOpen(true);
       if (engineRef.current) {
+        engineRef.current.setHoverPause(false);
         engineRef.current.setLetterMode(true, startP);
       }
     },
@@ -59,7 +61,9 @@ export default function FlowerApp() {
 
   const closeLetter = useCallback(() => {
     setLetterOpen(false);
+    setLetterInitP(0);
     if (engineRef.current) {
+      engineRef.current.setHoverPause(false);
       engineRef.current.setLetterMode(false);
     }
   }, []);
@@ -423,15 +427,18 @@ export default function FlowerApp() {
           </div>
         )}
 
-        {/* Native 3D WebGL2 Scroll-Driven Letter Overlay (pure typography locked onto the real 3D ASCII paper!) */}
-        <LetterExperience
-          active={letterOpen}
-          zoomReady={letterZoomReady}
-          initialProgress={letterInitP}
-          paperTextRef={paperTextRef}
-          onProgressChange={handleLetterProgress}
-          onClose={closeLetter}
-        />
+        {/* Native 3D WebGL2 Scroll-Driven Letter Overlay — unmounts cleanly when closed so reopening always starts fresh at p=0! */}
+        {letterOpen && (
+          <LetterExperience
+            zoomReady={letterZoomReady}
+            initialProgress={letterInitP}
+            paperTextRef={paperTextRef}
+            signature={brideSignature}
+            onSignatureChange={setBrideSignature}
+            onProgressChange={handleLetterProgress}
+            onClose={closeLetter}
+          />
+        )}
       </div>
     </div>
   );

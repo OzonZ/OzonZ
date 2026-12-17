@@ -1,78 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
-import { db } from '../lib/firebase';
-
-const STORAGE_KEY = 'ozonz_flower_bride_signature_v1';
-const FIRESTORE_DOC_ID = 'flower-bride-signature';
-
-function loadLocalSignature() {
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (parsed && Array.isArray(parsed.strokes) && parsed.strokes.length > 0) {
-      return parsed;
-    }
-  } catch {
-    // ignore storage errors
-  }
-  return null;
-}
-
-function saveLocalSignature(payload) {
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
-  } catch {
-    // ignore quota/private-mode errors
-  }
-}
-
-async function loadCloudSignature() {
-  if (!db) return null;
-  try {
-    const ref = doc(db, 'redemptions', FIRESTORE_DOC_ID);
-    const snap = await getDoc(ref);
-    if (!snap.exists()) return null;
-    const data = snap.data();
-    if (!data || typeof data.strokesJson !== 'string') return null;
-    const strokes = JSON.parse(data.strokesJson);
-    if (!Array.isArray(strokes) || strokes.length === 0) return null;
-    return {
-      strokes,
-      sealed: Boolean(data.sealed),
-      signedAtIso: data.signedAtIso || null,
-    };
-  } catch {
-    return null;
-  }
-}
-
-const IS_DRY_RUN = typeof window !== 'undefined' && window.location.search.includes('nosave');
-
-async function saveCloudSignature(payload) {
-  if (!db || IS_DRY_RUN) return;
-  try {
-    // Quantize points to 3 decimals so Firestore document stays compact & crisp
-    const compact = payload.strokes.map((stroke) =>
-      stroke.map(([x, y]) => [Math.round(x * 1000) / 1000, Math.round(y * 1000) / 1000])
-    );
-    const strokesJson = JSON.stringify(compact);
-    if (strokesJson.length > 90000) return;
-    const ref = doc(db, 'redemptions', FIRESTORE_DOC_ID);
-    await setDoc(
-      ref,
-      {
-        strokesJson,
-        sealed: Boolean(payload.sealed),
-        signedAtIso: payload.signedAtIso || new Date().toISOString(),
-        lastUpdated: serverTimestamp(),
-      },
-      { merge: true }
-    );
-  } catch {
-    // Silent fallback — localStorage already preserves the signature
-  }
-}
 
 function drawStrokes(canvas, strokes, sealed) {
   if (!canvas) return;
@@ -124,45 +50,25 @@ function drawStrokes(canvas, strokes, sealed) {
   ctx.restore();
 }
 
-export default function BrideSignaturePad({ visible, opacity, liftPx }) {
+export default function BrideSignaturePad({
+  visible,
+  opacity,
+  liftPx,
+  signature,
+  onSignatureChange,
+}) {
   const canvasRef = useRef(null);
   const drawingRef = useRef(false);
-  const strokesRef = useRef([]);
-
-  const [strokes, setStrokes] = useState(() => {
-    const local = loadLocalSignature();
-    return local ? local.strokes : [];
-  });
-  const [sealed, setSealed] = useState(() => {
-    const local = loadLocalSignature();
-    return Boolean(local?.sealed);
-  });
+  const strokesRef = useRef(signature.strokes);
   const [justSealed, setJustSealed] = useState(false);
 
-  // Sync ref & redraw canvas whenever strokes, sealed state, or visibility changes
+  const { strokes, sealed } = signature;
+
+  // Keep ref in sync and redraw whenever strokes, sealed state, or visibility updates
   useEffect(() => {
     strokesRef.current = strokes;
     drawStrokes(canvasRef.current, strokes, sealed);
   }, [strokes, sealed, visible]);
-
-  // Sync with cloud signature on mount so signature stays across devices too
-  useEffect(() => {
-    if (IS_DRY_RUN) return undefined;
-    let cancelled = false;
-    loadCloudSignature().then((cloud) => {
-      if (cancelled || !cloud) return;
-      const local = loadLocalSignature();
-      if (!local || (!local.sealed && cloud.sealed)) {
-        strokesRef.current = cloud.strokes;
-        setStrokes(cloud.strokes);
-        setSealed(cloud.sealed);
-        saveLocalSignature(cloud);
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   useEffect(() => {
     const onResize = () => drawStrokes(canvasRef.current, strokesRef.current, sealed);
@@ -204,48 +110,31 @@ export default function BrideSignaturePad({ visible, opacity, liftPx }) {
     drawStrokes(canvasRef.current, cur, false);
   };
 
-  const finishStroke = useCallback((e) => {
-    if (!drawingRef.current) return;
-    e?.stopPropagation?.();
-    drawingRef.current = false;
-    const snapshot = strokesRef.current.map((s) => s.slice());
-    setStrokes(snapshot);
-    // Auto-persist immediately so the signature sticks even without clicking confirm
-    const payload = {
-      strokes: snapshot,
-      sealed: false,
-      signedAtIso: new Date().toISOString(),
-    };
-    saveLocalSignature(payload);
-    saveCloudSignature(payload);
-  }, []);
+  const finishStroke = useCallback(
+    (e) => {
+      if (!drawingRef.current) return;
+      e?.stopPropagation?.();
+      drawingRef.current = false;
+      const snapshot = strokesRef.current.map((s) => s.slice());
+      onSignatureChange({ strokes: snapshot, sealed: false });
+    },
+    [onSignatureChange]
+  );
 
   const handleClear = (e) => {
     e.stopPropagation();
     strokesRef.current = [];
-    setStrokes([]);
-    setSealed(false);
     setJustSealed(false);
     drawStrokes(canvasRef.current, [], false);
-    try {
-      window.localStorage.removeItem(STORAGE_KEY);
-    } catch {
-      // ignore
-    }
+    onSignatureChange({ strokes: [], sealed: false });
   };
 
   const handleSeal = (e) => {
     e.stopPropagation();
     if (strokesRef.current.length === 0) return;
-    setSealed(true);
+    const snapshot = strokesRef.current.map((s) => s.slice());
     setJustSealed(true);
-    const payload = {
-      strokes: strokesRef.current,
-      sealed: true,
-      signedAtIso: new Date().toISOString(),
-    };
-    saveLocalSignature(payload);
-    saveCloudSignature(payload);
+    onSignatureChange({ strokes: snapshot, sealed: true });
     setTimeout(() => setJustSealed(false), 1800);
   };
 
