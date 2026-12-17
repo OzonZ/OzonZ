@@ -22,6 +22,7 @@ export default defineConfig({
         page2: fileURLToPath(new URL('./page2.html', import.meta.url)),
         admin: fileURLToPath(new URL('./admin.html', import.meta.url)),
         sorry: fileURLToPath(new URL('./sorry.html', import.meta.url)),
+        flower: fileURLToPath(new URL('./flower.html', import.meta.url)),
       },
     },
   },
