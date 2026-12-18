@@ -826,6 +826,9 @@ body::-webkit-scrollbar {
 }
 
 @media (max-width: 640px) {
+  .fl-scroll-cue {
+    bottom: 6.4rem;
+  }
   .fl-hud {
     bottom: 3.35rem;
     left: 0.75rem;

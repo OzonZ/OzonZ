@@ -497,7 +497,7 @@ export class FlowerEngine {
     // On landscape desktop (cssW/5.55 >= cssH/8.45), effectiveCssH === cssH === minDim -> 100% identical to desktop.
     const effectiveCssH = Math.min(cssH, cssW * (8.45 / 5.55));
     const cellHCss = dpr >= 1.5
-      ? clamp(effectiveCssH * 0.0066, 3.6, 6.8)
+      ? clamp(effectiveCssH * 0.0056, 3.6, 5.8)
       : clamp(Math.round(effectiveCssH * 0.0074), 4, 7);
     const cellWCss = dpr >= 1.5
       ? cellHCss * 0.60

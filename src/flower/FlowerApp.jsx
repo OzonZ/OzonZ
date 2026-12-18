@@ -136,7 +136,7 @@ export default function FlowerApp() {
         const availH = h * 0.83;
         const refW = 444;
         const refH = 556;
-        if (availW < refW || availH < refH) {
+        if (availW < refW || availH < refH || vw < 1024) {
           const s = Math.min(availW / refW, availH / refH);
           paperEl.dataset.scaled = 'true';
           paperEl.style.width = `${refW}px`;
