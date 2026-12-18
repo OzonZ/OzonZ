@@ -21,6 +21,7 @@ export default function FlowerApp() {
   const engineRef = useRef(null);
   const letterPinRef = useRef(null);
   const paperTextRef = useRef(null);
+  const hasReadLetterRef = useRef(false);
   const dragRef = useRef({ active: false, lastX: 0 });
   const autoScrollRafRef = useRef(null);
 
@@ -50,6 +51,11 @@ export default function FlowerApp() {
   const openLetter = useCallback(
     (startP = 0) => {
       stopAutoPlay();
+      hasReadLetterRef.current = true;
+      if (letterPinRef.current) {
+        letterPinRef.current.style.opacity = '0';
+        letterPinRef.current.style.pointerEvents = 'none';
+      }
       setLetterInitP(startP);
       setLetterOpen(true);
       if (engineRef.current) {
@@ -100,10 +106,13 @@ export default function FlowerApp() {
       const vw = window.innerWidth;
       const vh = window.innerHeight;
 
-      // 1. Update 3D-tracked floating "The Letter to my Lover" pin — ONLY visible while envelope faces viewer, smoothly fading out when behind bouquet!
+      // 1. Update 3D-tracked floating "The Letter to my Lover" pin — shows ONLY once before being opened, and only while facing viewer!
       const el = letterPinRef.current;
       if (el) {
-        const vis = proj.ready && proj.letterFocus < 0.08 ? (proj.visibility ?? 0) : 0;
+        const vis =
+          !hasReadLetterRef.current && proj.ready && proj.letterFocus < 0.08
+            ? (proj.visibility ?? 0)
+            : 0;
         if (vis <= 0.01) {
           el.style.opacity = '0';
           el.style.pointerEvents = 'none';
@@ -205,6 +214,7 @@ export default function FlowerApp() {
       engine.targetScroll = clampedP;
       if (hasExplicitLetter && !Number.isNaN(initialLetterP)) {
         const lp = clamp(initialLetterP, 0, 1);
+        hasReadLetterRef.current = true;
         setLetterInitP(lp);
         setLetterOpen(true);
         engine.setLetterMode(true, lp);
