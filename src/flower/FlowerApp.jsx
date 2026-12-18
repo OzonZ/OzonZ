@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FlowerEngine } from './FlowerEngine';
+import FlowerAudioControl from './FlowerAudioControl';
 import LetterExperience from './LetterExperience';
 import { clamp, smoothstep } from './math';
 import './flower.css';
@@ -107,7 +108,8 @@ export default function FlowerApp() {
           el.style.opacity = '0';
           el.style.pointerEvents = 'none';
         } else {
-          const clampedX = clamp(proj.x, 36, Math.max(36, vw - 260));
+          const rightPad = vw < 560 ? 195 : 260;
+          const clampedX = clamp(proj.x, 24, Math.max(24, vw - rightPad));
           const clampedY = clamp(proj.y, 76, vh - 110);
           el.style.transform = `translate3d(${clampedX.toFixed(1)}px, ${clampedY.toFixed(1)}px, 0)`;
           el.style.opacity = vis.toFixed(3);
@@ -116,14 +118,31 @@ export default function FlowerApp() {
       }
 
       // 2. Lock pure letter typography directly inside the projected 3D WebGL2 ASCII paper inner frame!
+      // On desktop (>= ref size): keeps exact current desktop layout untouched.
+      // On mobile / narrow tablet: scales exact desktop layout proportionally so proportions match desktop 1:1!
       const paperEl = paperTextRef.current;
       if (paperEl && proj.paperRect) {
         const { cx, cy, w, h } = proj.paperRect;
-        const innerW = clamp(w * 0.81, 280, Math.min(vw * 0.88, 540));
-        const innerH = clamp(h * 0.83, 330, vh * 0.80);
-        paperEl.style.width = `${innerW.toFixed(1)}px`;
-        paperEl.style.height = `${innerH.toFixed(1)}px`;
-        paperEl.style.transform = `translate3d(${(cx - innerW * 0.5).toFixed(1)}px, ${(cy - innerH * 0.5).toFixed(1)}px, 0)`;
+        const availW = w * 0.81;
+        const availH = h * 0.83;
+        const refW = 444;
+        const refH = 556;
+        if (availW < refW || availH < refH) {
+          const s = Math.min(availW / refW, availH / refH);
+          paperEl.dataset.scaled = 'true';
+          paperEl.style.width = `${refW}px`;
+          paperEl.style.height = `${refH}px`;
+          paperEl.style.transformOrigin = 'center center';
+          paperEl.style.transform = `translate3d(${(cx - refW * 0.5).toFixed(1)}px, ${(cy - refH * 0.5).toFixed(1)}px, 0) scale(${s.toFixed(4)})`;
+        } else {
+          const innerW = clamp(availW, 280, Math.min(vw * 0.88, 540));
+          const innerH = clamp(availH, 330, vh * 0.80);
+          paperEl.dataset.scaled = 'false';
+          paperEl.style.width = `${innerW.toFixed(1)}px`;
+          paperEl.style.height = `${innerH.toFixed(1)}px`;
+          paperEl.style.transformOrigin = 'center center';
+          paperEl.style.transform = `translate3d(${(cx - innerW * 0.5).toFixed(1)}px, ${(cy - innerH * 0.5).toFixed(1)}px, 0)`;
+        }
       }
 
       if (Math.abs(proj.letterFocus - lastZoomReported) > 0.015) {
@@ -426,6 +445,9 @@ export default function FlowerApp() {
             />
           </div>
         )}
+
+        {/* Bottom-Left Persistent Audio Controller (Dept - Bloom: On/Off + Volume -/+) */}
+        <FlowerAudioControl />
 
         {/* Native 3D WebGL2 Scroll-Driven Letter Overlay — unmounts cleanly when closed so reopening always starts fresh at p=0! */}
         {letterOpen && (

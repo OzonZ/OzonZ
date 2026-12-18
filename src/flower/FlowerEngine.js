@@ -493,16 +493,17 @@ export class FlowerEngine {
     this.canvas.width = this.width;
     this.canvas.height = this.height;
 
-    // Fine high-density ASCII grid (~130-175 rows vertically, crisp legible bold code tokens)
-    const minDim = Math.min(cssW, cssH);
+    // Keep exact same ASCII density (~140 cells across bouquet) on PC, tablet, and mobile!
+    // On landscape desktop (cssW/5.55 >= cssH/8.45), effectiveCssH === cssH === minDim -> 100% identical to desktop.
+    const effectiveCssH = Math.min(cssH, cssW * (8.45 / 5.55));
     const cellHCss = dpr >= 1.5
-      ? clamp(minDim * 0.0066, 5.5, 6.8)
-      : clamp(Math.round(minDim * 0.0074), 6, 7);
+      ? clamp(effectiveCssH * 0.0066, 3.6, 6.8)
+      : clamp(Math.round(effectiveCssH * 0.0074), 4, 7);
     const cellWCss = dpr >= 1.5
       ? cellHCss * 0.60
-      : Math.max(4, Math.round(cellHCss * 0.60));
-    this.cellW = Math.max(4, Math.round(cellWCss * dpr));
-    this.cellH = Math.max(6, Math.round(cellHCss * dpr));
+      : Math.max(3, Math.round(cellHCss * 0.60));
+    this.cellW = Math.max(3, Math.round(cellWCss * dpr));
+    this.cellH = Math.max(4, Math.round(cellHCss * dpr));
     this.cols = Math.max(24, Math.ceil(this.width / this.cellW));
     this.rows = Math.max(24, Math.ceil(this.height / this.cellH));
 
@@ -780,14 +781,14 @@ export class FlowerEngine {
     const desiredPaperH = env.paperHalfH * 2 * envScale;
     const desiredPaperW = env.paperHW * 2 * envScale;
     const zoomFitH = (this.height * 0.80 * focusDepth) / (this.focal * desiredPaperH);
-    const zoomFitW = (this.width * 0.88 * focusDepth) / (this.focal * desiredPaperW);
-    const targetPaperZoom = clamp(Math.min(zoomFitH, zoomFitW), 2.8, 5.4);
+    const zoomFitW = (this.width * 0.90 * focusDepth) / (this.focal * desiredPaperW);
+    const targetPaperZoom = clamp(Math.min(zoomFitH, zoomFitW), 2.2, 5.4);
     const envBaseZoom = clamp(
       Math.min(
         (this.height * 0.36 * focusDepth) / (this.focal * env.hh * 2 * envScale),
-        (this.width * 0.52 * focusDepth) / (this.focal * env.hw * 2 * envScale)
+        (this.width * 0.56 * focusDepth) / (this.focal * env.hw * 2 * envScale)
       ),
-      2.3,
+      2.0,
       3.5
     );
     const targetLetterZoom = envBaseZoom + (targetPaperZoom - envBaseZoom) * paperFocusT;

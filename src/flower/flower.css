@@ -206,12 +206,12 @@ body::-webkit-scrollbar {
   white-space: nowrap;
 }
 
-/* ─── Bottom-Left Monospace HUD (faithful to lily_bouquet.py _draw_hud) ─── */
+/* ─── Bottom-Left Monospace HUD (stacked cleanly above audio controller) ─── */
 
 .fl-hud {
   position: absolute;
   left: clamp(1rem, 3.2vw, 2.6rem);
-  bottom: clamp(1rem, 3.2vh, 2.4rem);
+  bottom: clamp(4.1rem, 8.6vh, 5.4rem);
   pointer-events: none;
   z-index: 5;
   font-family: 'JetBrains Mono', Consolas, monospace;
@@ -219,6 +219,7 @@ body::-webkit-scrollbar {
   line-height: 1.48;
   letter-spacing: 0.02em;
   text-shadow: 0 1px 10px rgba(5, 5, 5, 0.95);
+  transition: opacity 0.25s ease;
 }
 
 .fl-hud-name {
@@ -771,44 +772,284 @@ body::-webkit-scrollbar {
   pointer-events: auto;
 }
 
+/* Unified proportional letter typography whenever scaled below desktop reference size (mobile / compact tablet) */
+.fl-paper-text-slot[data-scaled='true'] .fl-paper-text-inner {
+  padding: 1.15rem 1.45rem;
+}
+.fl-paper-text-slot[data-scaled='true'] .fl-paper-eyebrow {
+  font-size: 0.66rem;
+}
+.fl-paper-text-slot[data-scaled='true'] .fl-paper-heading {
+  font-size: 2.35rem;
+  margin-bottom: 0.82rem;
+}
+.fl-paper-text-slot[data-scaled='true'] .fl-paper-body {
+  font-size: 1.04rem;
+  gap: 0.62rem;
+  line-height: 1.48;
+}
+.fl-paper-text-slot[data-scaled='true'] .fl-sign-dear {
+  font-size: 1.24rem;
+}
+.fl-paper-text-slot[data-scaled='true'] .fl-sign-from {
+  font-size: 0.82rem;
+}
+.fl-paper-text-slot[data-scaled='true'] .fl-bride-label {
+  font-size: 0.96rem;
+}
+.fl-paper-text-slot[data-scaled='true'] .fl-sig-box {
+  width: 192px;
+  height: 66px;
+}
+.fl-paper-text-slot[data-scaled='true'] .fl-sig-placeholder {
+  font-size: 0.90rem;
+}
+.fl-paper-text-slot[data-scaled='true'] .fl-sig-hint,
+.fl-paper-text-slot[data-scaled='true'] .fl-sig-confirmed {
+  font-size: 0.60rem;
+}
+
 @media (max-width: 640px) {
-  .fl-pin-stem {
+  .fl-letter-pin .fl-pin-stem {
     width: 14px;
   }
-  .fl-pin-card {
-    padding: 0.38rem 0.68rem;
+  .fl-letter-pin .fl-pin-card {
+    transform: scale(0.84);
+    transform-origin: left center;
   }
-  .fl-paper-text-inner {
-    padding: 0.58rem 0.68rem;
-  }
-  .fl-paper-body {
-    gap: 0.38rem;
-    line-height: 1.40;
-  }
-  .fl-paper-footer {
-    gap: 0.5rem;
-  }
-  .fl-sig-box {
-    width: 142px;
-    height: 52px;
+}
+
+@media (max-aspect-ratio: 4/5) {
+  .fl-hero {
+    padding-top: clamp(3.4rem, 11.5vh, 6.2rem);
   }
 }
 
 @media (max-width: 640px) {
-  .fl-hero {
-    padding-top: clamp(2.1rem, 7vh, 4rem);
-  }
   .fl-hud {
-    bottom: 0.9rem;
-    left: 0.9rem;
-    font-size: 0.64rem;
+    bottom: 3.35rem;
+    left: 0.75rem;
+    font-size: 0.58rem;
   }
   .fl-controls {
-    bottom: 0.9rem;
-    right: 0.9rem;
+    bottom: 0.75rem;
+    right: 0.75rem;
+    transform: scale(0.84);
+    transform-origin: right bottom;
   }
   .fl-progress-rail {
-    right: 0.45rem;
-    height: 92px;
+    right: 0.4rem;
+    height: 96px;
+  }
+}
+
+/* ─── Bottom-Left Persistent Audio Controller (Dept - Bloom) ─── */
+
+.fl-audio-dock {
+  position: fixed;
+  left: clamp(1rem, 3.2vw, 2.6rem);
+  bottom: clamp(1rem, 3.2vh, 2.4rem);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.52rem;
+  padding: 0.34rem 0.68rem 0.34rem 0.48rem;
+  border-radius: 999px;
+  background: rgba(12, 10, 14, 0.76);
+  border: 1px solid rgba(255, 224, 236, 0.18);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow:
+    0 8px 26px rgba(0, 0, 0, 0.58),
+    0 0 18px rgba(250, 98, 168, 0.08);
+  z-index: 30;
+  pointer-events: auto;
+  transition: border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.fl-audio-dock:hover {
+  border-color: rgba(250, 98, 168, 0.42);
+  box-shadow:
+    0 10px 30px rgba(0, 0, 0, 0.68),
+    0 0 22px rgba(250, 98, 168, 0.14);
+}
+
+.fl-audio-toggle {
+  appearance: none;
+  background: none;
+  border: none;
+  padding: 0.14rem 0.2rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  color: rgba(220, 220, 228, 0.76);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: clamp(0.62rem, 0.96vw, 0.72rem);
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: color 0.2s ease;
+}
+
+.fl-audio-toggle:hover,
+.fl-audio-toggle[data-playing='true'] {
+  color: #fff2f7;
+}
+
+.fl-audio-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(255, 174, 214, 0.88);
+}
+
+.fl-audio-toggle[data-playing='false'] .fl-audio-icon {
+  color: rgba(170, 170, 180, 0.65);
+}
+
+.fl-audio-bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 10px;
+}
+
+.fl-audio-bars span {
+  display: block;
+  width: 2px;
+  height: 3px;
+  border-radius: 1px;
+  background: rgba(150, 226, 255, 0.45);
+  transition: height 0.2s ease, background 0.2s ease;
+}
+
+.fl-audio-bars[data-playing='true'] span {
+  background: rgb(150, 226, 255);
+  animation: fl-eq 0.95s ease-in-out infinite alternate;
+}
+
+.fl-audio-bars[data-playing='true'] span:nth-child(1) {
+  animation-duration: 0.72s;
+}
+.fl-audio-bars[data-playing='true'] span:nth-child(2) {
+  animation-duration: 0.54s;
+  animation-delay: 0.18s;
+  background: rgb(250, 146, 198);
+}
+.fl-audio-bars[data-playing='true'] span:nth-child(3) {
+  animation-duration: 0.84s;
+  animation-delay: 0.09s;
+}
+
+@keyframes fl-eq {
+  0% {
+    height: 3px;
+  }
+  100% {
+    height: 10px;
+  }
+}
+
+.fl-audio-track {
+  white-space: nowrap;
+}
+
+.fl-audio-sep {
+  width: 1px;
+  height: 14px;
+  background: rgba(255, 224, 236, 0.16);
+  flex-shrink: 0;
+}
+
+.fl-vol-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.34rem;
+}
+
+.fl-vol-step {
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 224, 236, 0.16);
+  background: rgba(255, 224, 236, 0.04);
+  color: rgba(235, 230, 236, 0.84);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  cursor: pointer;
+  transition: border-color 0.2s ease, background 0.2s ease, color 0.2s ease, transform 0.12s ease;
+}
+
+.fl-vol-step:hover {
+  border-color: rgba(150, 226, 255, 0.58);
+  background: rgba(150, 226, 255, 0.12);
+  color: #ffffff;
+}
+
+.fl-vol-step:active {
+  transform: scale(0.92);
+}
+
+.fl-vol-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: clamp(46px, 6.2vw, 68px);
+  height: 4px;
+  border-radius: 999px;
+  outline: none;
+  cursor: pointer;
+  background: linear-gradient(
+    to right,
+    rgba(250, 126, 186, 0.92) 0%,
+    rgba(150, 226, 255, 0.95) var(--vol-pct, 50%),
+    rgba(255, 255, 255, 0.14) var(--vol-pct, 50%),
+    rgba(255, 255, 255, 0.14) 100%
+  );
+}
+
+.fl-vol-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #fff4f8;
+  border: 1px solid rgba(250, 98, 168, 0.65);
+  box-shadow: 0 0 8px rgba(250, 98, 168, 0.65);
+  cursor: pointer;
+  transition: transform 0.15s ease;
+}
+
+.fl-vol-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.2);
+}
+
+.fl-vol-slider::-moz-range-thumb {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #fff4f8;
+  border: 1px solid rgba(250, 98, 168, 0.65);
+  box-shadow: 0 0 8px rgba(250, 98, 168, 0.65);
+  cursor: pointer;
+}
+
+.fl-vol-pct {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.62rem;
+  color: rgba(190, 190, 198, 0.78);
+  min-width: 2.35rem;
+  text-align: right;
+  white-space: pre;
+}
+
+@media (max-width: 640px) {
+  /* Keep EXACT same audio bar controls as desktop, scaled cleanly so it never collides with right buttons */
+  .fl-audio-dock {
+    left: 0.72rem;
+    bottom: 0.72rem;
+    transform: scale(0.72);
+    transform-origin: left bottom;
   }
 }
